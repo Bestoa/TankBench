@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>坦克大战 · WebGPU 策略自主对战</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='4' y='8' width='24' height='16' rx='3' fill='%23ff5a5a'/%3E%3Ccircle cx='16' cy='16' r='5' fill='%23fff'/%3E%3Crect x='16' y='14.5' width='13' height='3' fill='%23222'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="gpu" class="hidden"></canvas>
+<canvas id="c2d"></canvas>
+<div id="labels"></div>
+
+<div id="gpu-notice" class="hidden">
+  <span id="gpu-notice-text"></span>
+  <button id="gpu-retry">重试 WebGPU</button>
+</div>
+
+<div id="hud">
+  <div id="left-col">
+    <section class="panel" id="panel-controls">
+      <header>
+        <h1>坦克大战</h1>
+        <span class="sub">代码策略自主对战</span>
+      </header>
+      <div class="row">
+        <label>阵营数量</label>
+        <div class="seg" id="teams-seg"></div>
+      </div>
+      <div id="team-list"></div>
+      <div class="row">
+        <button id="btn-strategies" class="wide">➕ 策略：粘贴 / 管理</button>
+      </div>
+      <div class="row">
+        <label>回合数</label>
+        <div class="seg" id="rounds-seg"></div>
+      </div>
+      <div class="row">
+        <label for="seed">地图种子</label>
+        <input id="seed" placeholder="留空则随机" spellcheck="false" autocomplete="off">
+      </div>
+      <div class="row buttons">
+        <button id="btn-start" class="primary">▶ 开始新一局</button>
+        <button id="btn-pause">⏸ 暂停</button>
+        <button id="btn-map" title="保留比分，重打本回合">🗺 换图</button>
+      </div>
+      <div class="row">
+        <label>速度</label>
+        <div class="seg" id="speed-seg"></div>
+      </div>
+      <div class="row checks">
+        <label><input type="checkbox" id="ck-intent" checked> 意图</label>
+        <label><input type="checkbox" id="ck-labels" checked> 标签</label>
+        <label><input type="checkbox" id="ck-particles" checked> 粒子</label>
+      </div>
+      <footer>
+        <div id="gpu-info">正在加载…</div>
+        <div class="keys">空格 暂停 · N 换图 · Enter 新局 · 1-5 速度 · <span id="fps">0 fps</span></div>
+      </footer>
+    </section>
+
+    <section class="panel" id="panel-log">
+      <header><h2>战报</h2></header>
+      <ul id="log"></ul>
+    </section>
+  </div>
+
+  <section class="panel" id="panel-score">
+    <header>
+      <h2>记分板</h2>
+      <span id="round-info" class="sub"></span>
+    </header>
+    <div id="timer">00:00</div>
+    <table id="score-table"></table>
+  </section>
+
+  <div id="banner" class="hidden">
+    <div id="banner-title"></div>
+    <div id="banner-sub"></div>
+    <button id="banner-btn" class="primary hidden">▶ 再来一局</button>
+  </div>
+</div>
+
+<!-- 策略对话框 -->
+<div id="dlg-backdrop" class="hidden">
+  <div id="dlg" class="panel">
+    <header>
+      <h2>策略</h2>
+      <button id="dlg-close" class="mini">✕ 关闭</button>
+    </header>
+    <p class="hint">把按 <code>strategy-kit/STRATEGY_SPEC.md</code> 写好的策略代码粘贴到这里（或放进 <code>strategies/</code> 文件夹后刷新页面；开发时用 <code>node strategy-kit/check.mjs</code> 验证）。
+      加载成功后会出现在每个阵营的下拉框里，并保存在当前浏览器。</p>
+    <textarea id="strategy-code" spellcheck="false" placeholder="export default {
+  id: 'mybot',
+  name: '我的机器人',
+  create(api) {
+    return { decide(obs) { ... } };
+  },
+};"></textarea>
+    <div class="row buttons">
+      <button id="dlg-load" class="primary">加载并保存</button>
+      <span id="strategy-error" class="info"></span>
+    </div>
+    <h3>已加载的策略</h3>
+    <ul id="strategy-list"></ul>
+    <div id="strategy-errors" class="hidden"></div>
+  </div>
+</div>
+
+<div id="fallback" class="hidden"></div>
+
+<script type="module" src="src/main.js"></script>
+</body>
+</html>

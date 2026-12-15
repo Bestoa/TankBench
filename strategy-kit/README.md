@@ -1,0 +1,48 @@
+# strategy-kit —— 策略开发包
+
+在这里独立开发新策略，**不需要阅读游戏源码**；AI 可以在这里 headless 地**打分、对比、自我迭代**。
+
+```bash
+# 1. 新建（或直接手写）一个策略文件
+node strategy-kit/new.mjs mybot "我的机器人"
+
+# 2. 按 STRATEGY_SPEC.md 填写 decide()，然后一条命令检查是否达到标准
+node strategy-kit/check.mjs mybot.js                 # 默认目标「良好」；--level excellent 冲「优秀」
+node strategy-kit/check.mjs mybot.js --quick         # 改代码时的快速冒烟（每个对手 3 场）
+node strategy-kit/check.mjs mybot.js --seed other    # 换一组地图再测一遍，确认不是运气
+
+# 3. 达标后安装到游戏（复制到 ../strategies/），npm start 后刷新页面即可选用
+node strategy-kit/check.mjs mybot.js --install
+
+# AI 自我提升循环（见 TRAINING.md）：机器可读分数 + 历史 + 版本排名
+node strategy-kit/check.mjs mybot.js --json --seed dev --games 10 --log   # {"score": 63.0, "level": 2, ...}
+node strategy-kit/rank.mjs versions/mybot.v3.js versions/mybot.v4.js mybot.js   # 同种子下多版本排名
+node strategy-kit/rank.mjs --duel versions/mybot.v3.js mybot.js               # 直接对打
+```
+
+## 文件说明
+
+| 文件 | 给谁 | 作用 |
+| --- | --- | --- |
+| **`STRATEGY_SPEC.md`** | 策略作者（人或 AI）**唯一需要读的文档** | 目标、世界模型、坐标系、模块契约、**API 参考**（每个 `obs`/`cmd`/`api` 的签名/参数/返回/语义/示例）、行为配方、两个完整 Demo、经验法则、常量表 |
+| **`STRATEGY_STANDARD.md`** | 想知道"好"的定义的人 | 四级标准（合规 / 可用 / 良好 / 优秀）的精确指标与测试条件 |
+| `check.mjs` | 作者 / AI | **一条命令**按标准判定并给出结论（退出码 0/1/2）；`--json` 机器可读分数；`--log` 记录历史并与最佳比较；`--install` 顺手安装 |
+| `TRAINING.md` | **做迭代的 AI** | headless 训练循环：怎么读分项指标、一次改一个因素、防过拟合、噪声幅度、版本对比 |
+| `rank.mjs` | 做迭代的 AI | 多版本在相同种子下排名；`--duel` 两策略直接对打 |
+| `new.mjs` / `template.js` | 作者 | 起手骨架（= 规范里的最小示例） |
+| `lib/eval.mjs` | 脚本内部 | 评估实现（对局统计、分数、等级） |
+| `history/` | 自动生成 | `--log` 产生的历史记录（`<id>.jsonl`） |
+| `samples/kit-verify.js` | 参考 | 一个只读本开发包写出的 AI 策略（实测「优秀」），可作对照；不在自动发现范围内 |
+| `*.js`（你写的） | 作者 | 在这里随意试验；只有 `--install` 后才会进入游戏的 `strategies/` |
+
+## 给 AI 的最小指令
+
+> 阅读且只阅读 `strategy-kit/` 里的 `STRATEGY_SPEC.md`、`STRATEGY_STANDARD.md`、`TRAINING.md`，按规范写一个策略，
+> 保存为 `strategy-kit/<id>.js`；然后按 TRAINING.md 的循环：`node strategy-kit/check.mjs <id>.js --json --seed dev --games 10 --log`
+> 读取 score 与分项指标，一次改一个因素，直到 `node strategy-kit/check.mjs <id>.js` 的结论至少为「良好」，
+> 再用 `--seed other` 复核一次（两组地图都达标才算数）。
+
+## 依赖关系
+
+`check.mjs` 调用游戏的模拟内核（`../src/engine`）与官方对手（`../strategies/` 里的 `example`、`demo-attack`、`demo-defense`），
+与网页里跑的是同一套引擎；标准测试的地图种子固定，结果可复现。

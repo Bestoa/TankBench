@@ -1,0 +1,126 @@
+#!/usr/bin/env node
+// 策略标准检查 + 评估打分（见同目录 STRATEGY_STANDARD.md / TRAINING.md）。
+//
+// 用法：node strategy-kit/check.mjs <策略文件或id> [选项]
+//   --level usable|good|excellent   目标等级（默认 good = 良好）
+//   --quick                         每个对手只打 3 场（冒烟，结论不作数）
+//   --games N                       每个对手的场次数（默认 20）
+//   --seed <基串>                   地图种子基串（默认 standard）；训练迭代建议用 --seed dev，见 TRAINING.md
+//   --json                          只输出机器可读的 JSON（含 score 0~100）
+//   --verbose                       人类可读模式下再打印每场比分（#n 比分，T 表示含超时回合）
+//   --log                           把本次结果追加到 history/<id>.jsonl，并报告与历史最佳的差值
+//   --install [--force]             达到「可用」后把文件复制到 ../strategies/<id>.js
+// 退出码：0 达到目标等级；1 未达到或有策略异常；2 文件无法加载
+import { existsSync, copyFileSync, mkdirSync, readFileSync, appendFileSync } from 'node:fs';
+import { resolve, basename } from 'node:path';
+import { createHash } from 'node:crypto';
+import { evaluate, resolveStrategyPath, loadStrategySpec, LEVELS, LEVEL_NAMES, KIT_DIR, ROOT } from './lib/eval.mjs';
+
+const argv = process.argv.slice(2);
+const fileArg = argv.find((a) => !a.startsWith('--'));
+const opt = (name, def) => { const i = argv.indexOf(`--${name}`); return i >= 0 ? (argv[i + 1] && !argv[i + 1].startsWith('--') ? argv[i + 1] : true) : def; };
+const json = !!opt('json', false);
+if (!fileArg) {
+  console.log('用法: node strategy-kit/check.mjs <策略文件或id> [--level usable|good|excellent] [--quick] [--games N] [--seed 基串] [--json] [--log] [--install]');
+  process.exit(2);
+}
+const targetLevel = LEVELS[opt('level', 'good')] ?? 2;
+const games = opt('quick', false) ? 3 : Number(opt('games', 20));
+const seed = String(opt('seed', 'standard'));
+const doInstall = !!opt('install', false);
+const t0 = Date.now();
+const OK = '✔', NO = '✘', SKIP = '—';
+const pct = (x) => `${Math.round(x * 100)}%`;
+
+// 引擎会把策略异常打到 console.error；这里收集样例，避免长测试刷屏
+const errorSamples = new Set();
+const origError = console.error;
+console.error = (...args) => { errorSamples.add(args.map((a) => (a instanceof Error ? `${a.name}: ${a.message}` : String(a))).join(' ').replace(/\s+/g, ' ').slice(0, 160)); };
+process.on('exit', () => { console.error = origError; });
+
+let exitCode = 1;
+try {
+  const abs = resolveStrategyPath(fileArg);
+  const cand = await loadStrategySpec(abs, { quiet: true });
+  const verbose = !!opt('verbose', false);
+  const res = await evaluate(cand, { games, seed, verbose });
+  res.elapsedMs = Date.now() - t0;
+  res.errorSamples = [...errorSamples].slice(0, 3);
+  res.targetLevel = targetLevel;
+  res.reached = res.level >= targetLevel;
+
+  // --log：历史记录与最佳
+  if (opt('log', false)) {
+    const dir = resolve(KIT_DIR, 'history');
+    mkdirSync(dir, { recursive: true });
+    const path = resolve(dir, `${res.id}.jsonl`);
+    const code = readFileSync(abs, 'utf8');
+    const entry = {
+      ts: new Date().toISOString(), score: res.score, level: res.level, games, seed,
+      wins: Object.fromEntries(Object.entries(res.results).map(([k, v]) => [k, v.wins])),
+      draws: Object.fromEntries(Object.entries(res.results).map(([k, v]) => [k, v.draws])),
+      hash: createHash('sha1').update(code).digest('hex').slice(0, 10), file: basename(abs),
+    };
+    const prev = existsSync(path) ? readFileSync(path, 'utf8').split('\n').filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean) : [];
+    const sameSeed = prev.filter((e) => e.seed === seed && e.games === games);
+    const best = sameSeed.reduce((b, e) => (e.score > (b?.score ?? -1) ? e : b), null);
+    entry.best = !best || entry.score > best.score;
+    appendFileSync(path, JSON.stringify(entry) + '\n');
+    res.history = { count: sameSeed.length + 1, best: best ? best.score : null, delta: best ? Math.round((entry.score - best.score) * 10) / 10 : null, isBest: entry.best, isTie: !!best && !entry.best && entry.score === best.score };
+  }
+
+  if (json) {
+    console.log(JSON.stringify(res));
+    exitCode = res.reached ? 0 : 1;   // 异常/未达标都是 1；只有文件加载失败（走 catch）才是 2
+  } else {
+    console.log(`策略标准检查  ${basename(abs)}  (种子=${seed}${games < 20 ? `，每个对手仅 ${games} 场，只用于冒烟` : ''})`);
+    console.log(`  id="${res.id}"  name="${res.name}"${cand.description ? '  — ' + cand.description : ''}`);
+    if (!res.compliant) {
+      console.log(`${NO} L0 合规    未通过：`);
+      for (const p of res.problems) console.log('     - ' + p);
+      if (res.errorSamples.length) console.log('策略异常样例（最多 3 条）：\n  ' + res.errorSamples.join('\n  '));
+      console.log(`结论：不合规（L0）。耗时 ${Math.round(res.elapsedMs / 1000)}s`);
+      exitCode = 1;
+    } else {
+      console.log(`${OK} L0 合规    结构 / 零 import / 禁用项 / 试运行 均通过`);
+      const r = res.results, ex = r.example, at = r['demo-attack'], df = r['demo-defense'];
+      for (const o of Object.values(r)) console.log(`  对手 ${o.opp.padEnd(12)} ${String(o.games).padStart(2)} 场：胜 ${o.wins}  平 ${o.draws}  负 ${o.losses}  异常 ${o.exceptionCount} 次  超时回合 ${o.timeouts}/${o.rounds}  击杀 ${o.kills}  命中率 ${pct(o.accuracy)}`);
+      if (verbose) for (const o of Object.values(r)) console.log(`    ${o.opp} 逐场：` + o.perGame.map((g) => `#${g.i + 1} ${g.score}${g.timeouts ? 'T' : ''}`).join('  '));
+      const totalTimeouts = ex.timeouts + at.timeouts + df.timeouts, totalRounds = ex.rounds + at.rounds + df.rounds;
+      if (res.exceptions) {
+        console.log(`${NO} 策略异常    decide() 共抛出 ${res.exceptionCount} 次异常（战报记录 ${res.exceptions} 条）——必须修复，分数不计`);
+        if (res.errorSamples.length) console.log('异常样例（最多 3 条）：\n  ' + res.errorSamples.join('\n  '));
+        console.log(`结论：策略异常。耗时 ${Math.round(res.elapsedMs / 1000)}s`);
+        exitCode = 1;
+      } else {
+      const l1pass = ex.wins >= res.needs.l1ex && res.timeoutRate <= 0.3;
+      console.log(`${l1pass ? OK : NO} L1 可用    对 example 胜 ${ex.wins}/${games}（需 ≥ ${res.needs.l1ex}，即 35%）；异常 ${res.exceptions}（需 0）；超时 ${totalTimeouts}/${totalRounds} = ${pct(res.timeoutRate)}（需 ≤ 30%）`);
+      const l2pass = l1pass && ex.wins >= res.needs.l2ex && at.wins >= res.needs.l2demo && df.wins >= res.needs.l2demo;
+      if (l1pass) console.log(`${l2pass ? OK : NO} L2 良好    example ${ex.wins}/${res.needs.l2ex}(55%)  demo-attack ${at.wins}/${res.needs.l2demo}(45%)  demo-defense ${df.wins}/${res.needs.l2demo}(45%)`);
+      else console.log(`${SKIP} L2 良好    前置等级未通过，跳过`);
+      const l3pass = l2pass && ex.wins >= res.needs.l3 && at.wins >= res.needs.l3 && df.wins >= res.needs.l3;
+      if (l2pass) console.log(`${l3pass ? OK : NO} L3 优秀    example ${ex.wins}/${res.needs.l3}  demo-attack ${at.wins}/${res.needs.l3}  demo-defense ${df.wins}/${res.needs.l3}（各需 ≥ 60%）`);
+      else console.log(`${SKIP} L3 优秀    前置等级未通过，跳过`);
+      console.log(`  分数 ${res.score} / 100（0.4×对示例 + 0.3×对进攻 + 0.3×对防守 的胜率，平局记半胜）`);
+      if (res.history) {
+        const h = res.history;
+        console.log(`  历史（seed=${seed}, ${games} 场）：第 ${h.count} 次；历史最佳 ${h.best ?? '—'}` + (h.delta !== null ? `；本次 ${h.delta >= 0 ? '+' : ''}${h.delta}` : '') + (h.isBest ? '  ★ 新最佳' : h.isTie ? '  ＝ 持平最佳' : ''));
+      }
+      const verdict = res.level === 0 ? '合规但未达「可用」' : `${LEVEL_NAMES[res.level]}（L${res.level}）`;
+      console.log(`结论：${verdict}。目标「${LEVEL_NAMES[targetLevel]}」${res.reached ? '已达到 ✓' : '未达到 ✗'}。耗时 ${Math.round(res.elapsedMs / 1000)}s`);
+      exitCode = res.reached ? 0 : 1;
+      }
+
+      if (doInstall && res.level >= 1) {
+        const dest = resolve(ROOT, 'strategies', `${res.id}.js`);
+        if (existsSync(dest) && !opt('force', false)) console.log(`未安装：${dest} 已存在（加 --force 覆盖）`);
+        else { copyFileSync(abs, dest); console.log(`已安装到 ${dest}（npm start 后刷新页面即可选用）`); }
+      }
+    }
+  }
+} catch (e) {
+  if (json) console.log(JSON.stringify({ error: (e && e.message) || String(e) }));
+  else console.log('无法加载策略：' + ((e && e.message) || e));
+  exitCode = 2;
+}
+process.exit(exitCode);

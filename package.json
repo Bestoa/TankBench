@@ -1,0 +1,14 @@
+{
+  "name": "tank-battle-webgpu",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
+  "description": "WebGPU 坦克大战：2~8 方混战、随机地图、策略由外部代码（AI）按规范编写并自动发现",
+  "scripts": {
+    "start": "node server.mjs",
+    "test": "node tools/headless.mjs",
+    "try": "node tools/try-strategy.mjs",
+    "check": "node strategy-kit/check.mjs",
+    "new": "node strategy-kit/new.mjs"
+  }
+}

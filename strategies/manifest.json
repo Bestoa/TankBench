@@ -1,0 +1,5 @@
+[
+  { "file": "demo-attack.js", "url": "/strategies/demo-attack.js" },
+  { "file": "demo-defense.js", "url": "/strategies/demo-defense.js" },
+  { "file": "example.js", "url": "/strategies/example.js" }
+]

@@ -1,0 +1,12 @@
+# 依赖
+node_modules/
+
+# strategy-kit 运行时产物（check.mjs --log 生成）
+strategy-kit/history/
+
+# 本地临时文件
+.verify/
+.verify
+*.log
+.DS_Store
+Thumbs.db
