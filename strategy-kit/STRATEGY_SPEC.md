@@ -434,7 +434,7 @@ export interface StrategyApi {
 | `turn` | number | 0 | `[-1,1]`，正=顺时针 |
 | `aim` | number\|null | null | 炮塔目标**绝对**角度；每步最多转 `turretRate×dt ≈ 0.063 rad` |
 | `fire` | boolean | false | 为 true 且 `cooldown <= 0` 时开火 |
-| `debug` | object\|null | null | `{ target, moveTo, label }` 仅界面显示；`label` 显示在坦克标签上 |
+| `debug` | object\|null | null | `{ target, moveTo, label }` 仅界面显示；`label` 显示在坦克标签上。**躲弹分支的 `label` 请含"躲"字**（如 `躲避`）：死亡报告（RECORDING.md）靠它统计你对炮弹的反应 |
 
 ### 5.4 `api` 属性
 
@@ -990,7 +990,7 @@ node strategy-kit/check.mjs mybot.js --install           # 达到「可用」后
 - [ ] 只用 `api.rng`，没有 `Math.random`；没有 `console`/DOM/网络
 - [ ] 开车用 `navigate` / `steerTo` / `roam`（自己写转向极易顶墙卡死）
 - [ ] `navigate`/`roam` 同一帧只调一个；每帧寻路 ≤ 2 次
-- [ ] 填了 `debug.label`
+- [ ] 填了 `debug.label`；躲弹分支的 label 含"躲"字（死亡报告靠它统计躲闪反应）
 - [ ] `node strategy-kit/check.mjs <文件>`：至少「可用」，目标「良好」
 
 **常见坑**

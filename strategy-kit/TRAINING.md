@@ -84,15 +84,16 @@ score 的统计涨落（1 个标准差）大约是：
 
 ## 6. 分数答不出"为什么"时：逐帧日志
 
-`score` 和分项指标只告诉你**哪个环节**弱，不告诉你**哪一秒、哪个决策**错了。要看过程，用根目录的记录器：
+`score` 和分项指标只告诉你**哪个环节**弱，不告诉你**哪一秒、哪个决策**错了。两条命令看过程（格式与流程详见 [RECORDING.md](RECORDING.md)）：
 
 ```bash
-node tools/record.mjs mybot.js --vs demo-attack --seed dev --hz 20   # → .records/mybot-vs-demo-attack-…ndjson
+node strategy-kit/record.mjs mybot.js --vs demo-attack --games 4 --seed dev     # 录 → .records/mybot-vs-demo-attack-…ndjson
+node strategy-kit/analyze.mjs .records/mybot-vs-demo-attack-….ndjson --team 0    # 死亡报告
 ```
 
-每行一个 JSON：`meta`（引擎参数快照）、`round`（地图 + 出生点）、`frame`（每 1/hz 秒：全部坦克真值、它的 `cmd`、它看到的 `obs`——敌人/炮弹的完整位置与速度）、`event`（`fire` / `hit` / `wallHit` / `wallBreak` / `kill` / `error` / `log`…全部事件不受采样影响）、`game`（比分与累计数据）。同 `--seed` 可完整复现。
+`analyze` 对每一发命中给出：谁打的、从多远、炮弹飞了多久、本队是否看见、有没有躲、**为什么没躲开**（分类：策略异常停车 / 被墙卡住 / 看见但静止 / 距离太近来不及 / 炮弹未进入感知 / 看见但没躲 / 躲晚了 / 躲了没躲开），每回合一个结论，最底下一句 `优先排查：…`。把它和 `deaths` 放在一起看：
 
-典型用法：
-- 命中率低：把每次 `fire` 与随后的 `hit` / `wallHit` 配对，看是**被墙挡**（`wallHit` 多 → 预判前先查 `hasLineOfSight`）还是**打空**（都没有 → 收紧对齐阈值）。
-- 阵亡高：取被 `hit` 前几帧的 `obs.bl`，看炮弹是否在感知范围内却没触发 `dodge`（躲闪半径/视野问题）还是躲了没躲开（转向太慢）。
+- `deaths` 高 → 先跑 analyze，按分类去对应分支改（分类 → 改法的对照表在 RECORDING.md 第 1 节），别凭分数猜。
+- 命中率低 → 把 `fire` 与随后的 `hit` / `wallHit` 配对：`wallHit` 多是**被墙挡**（预判前先查 `hasLineOfSight`），都没有是**打空**（收紧对齐阈值）。
+- 超时多 → 看 `roundEnd` 前最后几秒的 `cmd.label` 时间线，是找不到人（一直"搜索"）还是找到了不打。
 - 生成训练数据：`frame.tanks[i].obs`（策略输入）→ `frame.tanks[i].cmd`（策略输出）就是现成的模仿学习样本；reward 可离线从 `hit` / `kill` / `roundEnd` 事件计算，不用改引擎。

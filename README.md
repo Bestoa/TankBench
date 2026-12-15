@@ -53,7 +53,7 @@ node strategy-kit/check.mjs mybot.js --install     # 3. 一条命令：按标准
 - 策略文件**零 `import`**：预判、躲弹、避墙转向、A* 导航、巡逻、掩体、选点等能力全部通过 `api.xxx()` 提供。
 - 编辑器提示：`strategies/strategy-api.d.ts`，在策略文件首行加 `/// <reference path="../strategies/strategy-api.d.ts" />`。
 - 更多玩法（换对手、多方混战、看每场比分）：`node tools/try-strategy.mjs <文件> --vs demo-attack --games 10 --teams 4`。
-- 要看**过程**而不只是比分：`node tools/record.mjs <文件> --vs demo-attack` 把逐帧真值 + 策略的输入 `obs` / 输出 `cmd` + 全部事件（开火 / 命中 / 撞墙 / 击杀…）录成 NDJSON，供精细分析或生成训练数据。
+- 要看**过程**而不只是比分：`node strategy-kit/record.mjs <文件> --vs demo-attack --games 4` 把逐帧真值 + 策略的输入 `obs` / 输出 `cmd` + 全部事件（开火 / 命中 / 撞墙 / 击杀…）录成 NDJSON，再 `node strategy-kit/analyze.mjs .records/xxx.ndjson --team 0` 得到死亡报告（每发命中为什么没躲开 + 改哪里）。入口、文档都在 `strategy-kit/`（[RECORDING.md](strategy-kit/RECORDING.md)），AI 只看 kit 目录即可完成"打分 → 查死因 → 迭代"的全流程。
 
 ## 架构
 
@@ -64,6 +64,7 @@ tank-battle/
 │  ├─ STRATEGY_SPEC.md             ★ 唯一需要阅读的策略开发规范（含 API 参考与两个 Demo 全文）
 │  ├─ STRATEGY_STANDARD.md         ★ 策略标准：合规 / 可用 / 良好 / 优秀 的精确指标
 │  ├─ check.mjs                    ★ 一条命令按标准判定（退出码 0/1/2；--json 分数；--log 历史）
+│  ├─ record.mjs / analyze.mjs     ★ 录逐帧日志 / 出死亡报告（入口在本目录；格式与流程见 RECORDING.md）
 │  ├─ TRAINING.md                  ★ AI 自我提升循环（headless 打分 → 对比 → 迭代）
 │  ├─ rank.mjs / lib/eval.mjs      多版本同种子排名、直接对打；评估实现
 │  ├─ new.mjs / template.js        新建策略骨架
@@ -99,7 +100,8 @@ tank-battle/
 │  ├─ lib/strategies.mjs           按 id 或路径加载策略（check / try / diag 共用）
 │  ├─ headless.mjs                 引擎自检（npm test）
 │  ├─ diag.mjs                     逐秒/逐帧诊断某辆坦克
-│  ├─ record.mjs                   运行时记录器：逐帧真值 + obs/cmd + 事件 → NDJSON（.records/）
+│  ├─ record.mjs                   运行时记录器实现（kit 入口 strategy-kit/record.mjs）：逐帧真值 + obs/cmd + 事件 → NDJSON
+│  ├─ analyze.mjs                  死亡报告实现（kit 入口 strategy-kit/analyze.mjs）：受击时间线、死因分类、结论、逐帧窗口
 │  ├─ cdp-check.mjs                无头 Chrome 真跑页面：收集异常 + 截图
 │  ├─ build-spec.mjs               把 Demo/类型声明源码同步进规范文档
 │  └─ fixtures/spec-hunter.js      只依据规范写的测试策略
