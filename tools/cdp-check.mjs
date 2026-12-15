@@ -1,10 +1,13 @@
 // 用 Chrome DevTools 协议做端到端验证：加载页面、等待、收集异常/控制台、导出 HUD 状态、截图
 // 用法：node tools/cdp-check.mjs [url] [waitMs] [outPng]
+//       页面默认停在准备阶段（不自动开局）；本脚本默认加 ?autostart=1 让比赛跑起来再检查。
+//       IDLE=1 时不加 autostart，改为检查准备阶段：横幅「准备就绪」、记分板预览阵容、没有开局。
 import { spawn } from 'node:child_process';
 import { writeFileSync, mkdirSync, readFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 
-const url = process.argv[2] || 'http://127.0.0.1:8080/index.html';
+const IDLE = !!process.env.IDLE;
+const url = process.argv[2] || (IDLE ? 'http://127.0.0.1:8080/index.html' : 'http://127.0.0.1:8080/index.html?autostart=1');
 const waitMs = Number(process.argv[3]) || 9000;
 const outPng = process.argv[4] || '.verify/shot.png';
 const port = 9333 + Math.floor(Math.random() * 500);
@@ -106,6 +109,8 @@ try {
       labelTransform: document.querySelector('.label')?.style.transform,
       log: [...document.querySelectorAll('#log li')].slice(0, 6).map((e) => e.textContent.trim()),
       banner: $('banner').classList.contains('hidden') ? null : $('banner-title').textContent + ' / ' + $('banner-sub').textContent,
+      bannerBtn: $('banner-btn').textContent,
+      scorePreview: [...document.querySelectorAll('#score-table tbody .tm')].map((e) => e.textContent.trim()),
       notice: $('gpu-notice').classList.contains('hidden') ? null : $('gpu-notice-text').textContent,
       renderer: !$('gpu').classList.contains('hidden') ? 'webgpu' : (!$('c2d').classList.contains('hidden') ? 'canvas2d' : 'none'),
       options: [...document.querySelectorAll('#team-list select')][0] ? [...document.querySelectorAll('#team-list select')[0].options].map((o) => o.value) : [],
@@ -132,6 +137,15 @@ try {
     if (!status.gpu?.startsWith('WebGPU 不可用')) { console.log('  应提示 WebGPU 不可用'); failed++; }
     if (status.renderer !== 'canvas2d') { console.log('  应回退到 Canvas2D'); failed++; }
   } else if (!status.gpu?.startsWith('WebGPU 就绪')) { console.log('  GPU 未就绪'); failed++; }
+  if (IDLE) {
+    if (!status.banner?.startsWith('准备就绪')) { console.log('  准备阶段应显示「准备就绪」横幅，实际：' + status.banner); failed++; }
+    if (status.bannerBtn !== '▶ 开始新一局') { console.log('  横幅按钮应为「▶ 开始新一局」，实际：' + status.bannerBtn); failed++; }
+    if (status.timer !== '待开始' || status.round !== '未开始') { console.log(`  准备阶段计时器/回合信息应为 待开始/未开始，实际：${status.timer}/${status.round}`); failed++; }
+    if (status.labels.length) { console.log('  准备阶段不应有坦克标签'); failed++; }
+    if (!status.scorePreview?.length || status.scorePreview.some((x) => !x)) { console.log('  记分板应预览全部阵容：' + JSON.stringify(status.scorePreview)); failed++; }
+  } else {
+    if (status.banner?.startsWith('准备就绪')) { console.log('  autostart 模式不应停在准备阶段'); failed++; }
+  }
 
   if (process.env.DLG) { // 打开策略对话框再截图
     await evalJs(`document.getElementById('btn-strategies').click()`);

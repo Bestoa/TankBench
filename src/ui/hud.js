@@ -61,6 +61,7 @@ export class HUD {
     for (const b of el.children) b.classList.toggle('on', Number(b.dataset.v) === v);
   }
   setSpeed(v) { this.setSeg(this.$('speed-seg'), v); }
+  setFps(v) { if (v !== this.fps) { this.fps = v; this.$('fps').textContent = `${v} fps`; } }
   setRounds(v) { this.setSeg(this.$('rounds-seg'), v); }
   setTeams(v) { this.setSeg(this.$('teams-seg'), v); }
 
@@ -233,7 +234,7 @@ export class HUD {
         const table = ev.standings.map((s) => `${w.teams[s.team].name} ${s.score}胜/${s.kills}杀`).join('　');
         this.showBanner(
           champs.length > 1 ? `${names} 并列夺冠` : `🏆 ${names} 夺冠`,
-          table, champs.length ? css(w.teams[champs[0].team].color) : null, 0, true);
+          table, champs.length ? css(w.teams[champs[0].team].color) : null, 0, true, '▶ 再来一局');
         this.log(`比赛结束：${table}`, ev.t);
         break;
       }
@@ -257,10 +258,11 @@ export class HUD {
     if (++this.logCount > 80) { ul.lastChild?.remove(); this.logCount--; }
   }
 
-  showBanner(title, sub, color, ms, sticky = false) {
+  showBanner(title, sub, color, ms, sticky = false, btnText = null) {
     const b = this.$('banner');
     this.$('banner-title').innerHTML = title;
     this.$('banner-sub').textContent = sub ?? '';
+    if (btnText) this.$('banner-btn').textContent = btnText;
     b.style.setProperty('--c', color ?? '#e6edf7');
     b.classList.remove('hidden');
     b.classList.toggle('sticky', sticky);
@@ -268,6 +270,35 @@ export class HUD {
     b.classList.remove('pop'); void b.offsetWidth; b.classList.add('pop');
     clearTimeout(this.bannerTimer);
     if (!sticky && ms > 0) this.bannerTimer = setTimeout(() => b.classList.add('hidden'), ms);
+  }
+
+  // ---------------------------------------------------------------- 准备阶段（未开局）
+  /** 页面加载后不自动开局：中央横幅提示 + 右侧记分板预览当前阵容 */
+  showIdle() {
+    this.$('round-info').textContent = '未开始';
+    this.$('timer').textContent = '待开始';
+    this.refreshIdle();
+    this.showBanner('准备就绪', '选好阵容、回合数与地图种子后，点「开始新一局」或按 Enter', null, 0, true, '▶ 开始新一局');
+  }
+
+  /** 阵容 / 阵营数变化时刷新记分板预览（只在未开局时有意义） */
+  refreshIdle() { this.buildIdleScoreboard(); }
+
+  buildIdleScoreboard() {
+    const table = this.$('score-table');
+    table.innerHTML = '';
+    const thead = this.doc.createElement('thead');
+    thead.innerHTML = '<tr><th>阵营 / 策略</th><th>血量</th><th class="n">击杀</th><th class="n">胜场</th></tr>';
+    const tbody = this.doc.createElement('tbody');
+    for (let i = 0; i < (this.teams ?? 4); i++) {
+      const tr = this.doc.createElement('tr');
+      const sid = this.strategyIds[i];
+      const sname = this.strategies.find((s) => s.id === sid)?.name ?? '（未选择）';
+      tr.innerHTML = `<td><span class="dot" style="--c:${css(CONFIG.colors[i])}"></span><div class="tm"><b>${CONFIG.teams[i]}</b><small>${esc(sname)}</small></div></td>
+        <td class="hp"><div class="bar"><i></i></div><span>—</span></td><td class="n">—</td><td class="n">—</td>`;
+      tbody.appendChild(tr);
+    }
+    table.append(thead, tbody);
   }
 
   // ---------------------------------------------------------------- 记分板
@@ -351,6 +382,6 @@ export class HUD {
       if (L.em.textContent !== label) L.em.textContent = label;
     }
 
-    if (state.fps !== this.fps) { this.fps = state.fps; this.$('fps').textContent = `${this.fps} fps`; }
+    this.setFps(state.fps);
   }
 }

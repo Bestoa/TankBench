@@ -19,13 +19,13 @@ cd tank-battle
 npm start            # = node server.mjs，零依赖；默认 http://127.0.0.1:8080/
 ```
 
-打开页面即开始比赛：默认 2 方为「进攻演示 vs 防守演示」，4 方起轮流分配 Demo 与示例；每个阵营的策略可随时在下拉框切换（立即生效）。
+打开页面先进入**准备阶段**，不自动开局：场地只画空地面，中央显示「准备就绪」，右侧记分板实时预览当前阵容。在左栏选好阵营数量、每队策略、回合数、地图种子、速度后，点「▶ 开始新一局」（或按 Enter）才开打。默认 2 方为「进攻演示 vs 防守演示」，4 方起轮流分配 Demo 与示例；比赛中切换某队策略立即生效，改阵营数 / 回合数会重开一局。
 所有策略——官方的两个 Demo、最小示例，以及你或 AI 写的策略——都放在 **`strategies/` 文件夹**里。`npm start` 的 Node 服务器会**自动扫描该文件夹**，放入新的 `.js` 后刷新页面即可在下拉框里选到。
 （用其它静态服务器如 `python3 -m http.server` 也能打开页面，但只会加载 `strategies/manifest.json` 里列出的官方策略；新策略需手动加进清单，或在页面里"粘贴"。）
 
-浏览器：支持 WebGPU 的 **Chrome / Edge 113+、Safari 18+、Firefox 141+**。页面先用 Canvas2D 立刻开跑，WebGPU 在后台初始化（左下角显示进度），就绪后自动切换；失败会显示原因并提供"重试"。
+浏览器：支持 WebGPU 的 **Chrome / Edge 113+、Safari 18+、Firefox 141+**。页面先用 Canvas2D 渲染准备阶段，WebGPU 在后台初始化（左下角显示进度），就绪后自动切换；失败会显示原因并提供"重试"。
 
-URL 参数：`index.html?teams=4&rounds=5&speed=2&seed=abc123&strategies=demo-attack,demo-defense`
+URL 参数：`index.html?teams=4&rounds=5&speed=2&seed=abc123&strategies=demo-attack,demo-defense&autostart=1`（`autostart` 跳过准备阶段直接开局，工具与截图用）
 
 ## 规则与界面
 
