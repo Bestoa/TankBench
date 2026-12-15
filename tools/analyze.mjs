@@ -225,6 +225,14 @@ function reportRound(T, g, r, print) {
     if (lb !== last) { row.timeline.push({ t: x.t, label: lb }); last = lb; }
   }
   print(`  行为时间线（label 变化，最后 ${Math.min(25, row.timeline.length)} 次）：` + row.timeline.slice(-25).map((e) => `${e.t.toFixed(1)}s ${e.label}`).join(' → '));
+  // 策略自己的 api.log：把它"当时在想什么"和受击时间线放在一起看
+  const myLogs = events.filter((e) => e.type === 'log' && e.team === T && e.g === g && e.r === r && (!kill || e.t <= kill.t + 1e-6));
+  if (myLogs.length) {
+    const merged = [];
+    for (const e of myLogs) { const l = merged[merged.length - 1]; if (l && l.msg === e.message) l.n++; else merged.push({ t: e.t, msg: e.message, n: 1 }); }
+    row.logs = merged;
+    print(`  本队 api.log（${kill ? '阵亡前' : '本回合'} ${myLogs.length} 条，连续相同已合并，显示最后 ${Math.min(12, merged.length)} 条）：` + merged.slice(-12).map((l) => `${l.t.toFixed(1)}s ${l.msg}${l.n > 1 ? `×${l.n}` : ''}`).join(' → '));
+  } else if (!OBS_FULL) { /* nothing */ } else print('  本队 api.log：无（策略里可用 api.log() 在关键分支打点，这里会按时间列出来）');
 
   // 结论
   const cats = {}; for (const a of row.hits) cats[a.cat] = (cats[a.cat] || 0) + 1;

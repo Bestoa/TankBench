@@ -76,7 +76,7 @@ export class World {
     } catch (e) {
       tank.errors = 1e9;
       const message = (e && e.message) || String(e);
-      this.onEvent({ type: 'error', team: tank.team, strategy: strat.id, message, t: this.battleTime });
+      this.onEvent({ type: 'error', team: tank.team, strategy: strat.id, message, stack: (e && e.stack) || '', t: this.battleTime });
       console.error(`[策略 ${strat.id}] create() 失败:`, e);
       return null;
     }
@@ -185,7 +185,7 @@ export class World {
         t.errors++;
         if (this.time - t.lastErrorT > 3) {
           t.lastErrorT = this.time;
-          this._emit({ type: 'error', team: t.team, strategy: t.strategy.id, message: (e && e.message) || String(e) });
+          this._emit({ type: 'error', team: t.team, strategy: t.strategy.id, message: (e && e.message) || String(e), stack: (e && e.stack) || '' });
           console.error(`[策略 ${t.strategy.id} / ${t.name}] 异常:`, e);
         }
         cmd = CMD_IDLE;

@@ -191,7 +191,7 @@ export default {
 
 ### 5.1 TypeScript 声明（完整）
 
-同目录的 `strategy-api.d.ts` 内容如下，可在编辑器里 `/// <reference path="./strategy-api.d.ts" />` 启用类型提示：
+下面是**完整的 TypeScript 声明**（即 `strategy-api.d.ts` 的全文，与第 5.2~5.5 节一致）——**不需要再去别处找这个文件**，API 以本节为准。人类在编辑器里想要补全时，可把声明存成 `strategy-api.d.ts` 放在策略文件旁并加 `/// <reference path="./strategy-api.d.ts" />`（AI 不需要）：
 
 ```ts
 // ── strategies/strategy-api.d.ts ──
@@ -445,7 +445,7 @@ export interface StrategyApi {
 | `api.arena` | `{w,h}` | |
 | `api.config` | `Config` | 只读常量（第 12 节） |
 | `api.rng` | `Rng` | `float(a?,b?)` `[a,b)`；`int(a,b)` 闭区间；`pick(arr)`；`chance(p)`；`sign()` → ±1。每回合重置为同一种子，可复现 |
-| `api.log(msg)` | | 战报面板输出一行（每 3 秒最多 1 条） |
+| `api.log(msg)` | | 调试打点：每条截断到 80 字符。页面里逐条显示在左栏战报（最多保留 80 条）；headless 下 `node strategy-kit/run.mjs` 会按时间打印（连续相同的消息合并成 ×n），`record.mjs` 记入日志的 `event.log`，死亡报告（`analyze.mjs`）会把阵亡前的打点列出来。**在关键分支打点**（看到敌人 / 躲弹 / 开火 / 卡住…），别每帧无条件打 |
 
 ### 5.5 `api` 方法
 
@@ -963,7 +963,8 @@ node strategy-kit/check.mjs mybot.js --install           # 达到「可用」后
 - 「异常」= `decide()` 真实抛出异常的次数（战报面板每 3 秒最多显示 1 条，所以面板条数会少一些）；**出现异常的版本不合格（分数 0、退出码 1），先修异常再谈分数**。
 - 「命中率」= 命中坦克的炮弹 / 发射的炮弹（打墙、打空不算），只作诊断，不是标准指标。
 - `超时回合` 多说明找不到人或太保守；`--verbose` 可看每场比分。
-- 想看每场比分、换对手、多方混战：`node tools/try-strategy.mjs <文件> --vs demo-attack --games 10 --teams 4`。
+- 想看一局的**过程**（地图、你的 `api.log()` 打点、击杀、异常及其在策略文件里的出错行、decide 耗时）：`node strategy-kit/run.mjs <文件> --vs demo-attack`；多方用 `--teams 4`，复现加 `--seed`。
+- 想看逐帧真值与死因：`record.mjs` + `analyze.mjs`，见 RECORDING.md。
 - 页面里打开「意图」开关可看到 `debug` 标记；`api.log()` 输出在左栏战报。
 
 ---
@@ -991,6 +992,7 @@ node strategy-kit/check.mjs mybot.js --install           # 达到「可用」后
 - [ ] 开车用 `navigate` / `steerTo` / `roam`（自己写转向极易顶墙卡死）
 - [ ] `navigate`/`roam` 同一帧只调一个；每帧寻路 ≤ 2 次
 - [ ] 填了 `debug.label`；躲弹分支的 label 含"躲"字（死亡报告靠它统计躲闪反应）
+- [ ] 关键分支有 `api.log()` 打点，`node strategy-kit/run.mjs <文件>` 能看懂它每步在想什么、没有异常（异常会给出策略文件里的行号）
 - [ ] `node strategy-kit/check.mjs <文件>`：至少「可用」，目标「良好」
 
 **常见坑**

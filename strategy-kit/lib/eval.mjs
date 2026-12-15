@@ -7,6 +7,35 @@ import { loadStrategySpec } from '../../tools/lib/strategies.mjs';
 import { Match } from '../../src/engine/match.js';
 
 export const KIT_DIR = dirname(dirname(fileURLToPath(import.meta.url)));   // strategy-kit/lib → strategy-kit
+const now = () => performance.now();
+const r3 = (v) => Math.round(v * 1000) / 1000;
+
+/** 从错误堆栈里找出第一帧不在引擎里的调用（通常就是策略文件里的那一行） */
+export function firstUserFrame(stack) {
+  if (!stack) return null;
+  for (const line of String(stack).split('\n')) {
+    if (!/^\s+at\s/.test(line) || /src\/engine\//.test(line) || /node:internal/.test(line)) continue;
+    return line.trim().replace(/^at\s+/, '').replace(/^async\s+/, '');
+  }
+  return null;
+}
+
+/**
+ * 给策略包一层 decide() 计时（只统计候选策略，不改行为）。
+ * 返回 { ...spec, stat: { calls, totalMs, maxMs } }；spec.create 返回的对象会被包一层 decide。
+ */
+export function timed(spec) {
+  const stat = { calls: 0, totalMs: 0, maxMs: 0 };
+  return {
+    ...spec, stat,
+    create(api) {
+      const brain = spec.create(api);
+      if (!brain || typeof brain.decide !== 'function') return brain;
+      return { decide(obs) { const t0 = now(); const r = brain.decide(obs); const ms = now() - t0; stat.calls++; stat.totalMs += ms; if (ms > stat.maxMs) stat.maxMs = ms; return r; } };
+    },
+  };
+}
+export const timingSummary = (stat) => ({ calls: stat.calls, avgMs: stat.calls ? r3(stat.totalMs / stat.calls) : 0, maxMs: r3(stat.maxMs) });
 export const ROOT = resolve(KIT_DIR, '..');
 export const STEP = 1 / 60;
 export const OPPONENTS = ['example', 'demo-attack', 'demo-defense'];
@@ -43,17 +72,22 @@ export function staticCheck(code) {
 }
 
 /** 跑一组对局（被测策略为红队），返回统计 */
-export async function runMatchup(cand, oppId, { games = 20, rounds = 3, seed = 'standard', quiet = true, verbose = false } = {}) {
+export async function runMatchup(cand0, oppId, { games = 20, rounds = 3, seed = 'standard', quiet = true, verbose = false } = {}) {
+  const cand = timed(cand0);                                          // 候选策略计时（decide 毫秒）
   const opp = await loadStrategySpec(oppId, { quiet });
   const registry = new Map([[cand.id, cand], [opp.id, opp]]);
   const ids = [cand.id, opp.id];
-  const s = { opp: oppId, games, wins: 0, draws: 0, losses: 0, exceptions: 0, exceptionCount: 0, timeouts: 0, rounds: 0, kills: 0, deaths: 0, shots: 0, hits: 0, hpLeft: 0, perGame: [] };
-  let gameErrors = 0;
+  const s = { opp: oppId, games, wins: 0, draws: 0, losses: 0, exceptions: 0, exceptionCount: 0, timeouts: 0, rounds: 0, kills: 0, deaths: 0, shots: 0, hits: 0, hpLeft: 0, errorSamples: [], perGame: [] };
   for (let i = 0; i < games; i++) {
     const match = new Match(() => ({ teams: 2, strategyIds: ids, rounds, seed: `${seed}-${oppId}-${i}` }), registry);
-    let gameScore = [0, 0];
     match.onEvent = (ev) => {
-      if (ev.type === 'error') s.exceptions++;                       // 战报条数（引擎每 3 秒最多记 1 条）
+      if (ev.type === 'error') {
+        s.exceptions++;                                               // 战报条数（引擎每 3 秒最多记 1 条）
+        if (ev.team === 0 && s.errorSamples.length < 3) {
+          const where = firstUserFrame(ev.stack);
+          s.errorSamples.push(where ? `${ev.message}  @ ${where}` : ev.message);
+        }
+      }
       if (ev.type === 'roundEnd') {
         s.rounds++;
         if (ev.reason === 'timeout') s.timeouts++;
@@ -73,27 +107,34 @@ export async function runMatchup(cand, oppId, { games = 20, rounds = 3, seed = '
   s.decidedWinRate = games > s.draws ? s.wins / (games - s.draws) : 0;
   s.timeoutRate = s.rounds ? s.timeouts / s.rounds : 0;
   s.accuracy = s.shots ? s.hits / s.shots : 0;
+  s.decideMs = timingSummary(cand.stat);
   return s;
 }
 
 /** 完整评估：L0 + 三个对手。返回 { compliant, problems, id, name, results, score, level, ... } */
 export async function evaluate(cand, { games = 20, seed = 'standard', verbose = false } = {}) {
-  const out = { id: cand.id, name: cand.name, file: cand.source, games, seed, compliant: false, problems: [], results: {}, score: 0, level: 0, levelName: LEVEL_NAMES[0], exceptions: 0, exceptionCount: 0, needs: {} };
+  const out = { id: cand.id, name: cand.name, file: cand.source, games, seed, compliant: false, problems: [], results: {}, score: 0, level: 0, levelName: LEVEL_NAMES[0], exceptions: 0, exceptionCount: 0, errorSamples: [], decideMs: { calls: 0, avgMs: 0, maxMs: 0 }, needs: {} };
   const problems = staticCheck(readFileSync(cand.source, 'utf8'));
   if (problems.length) { out.problems = problems; return out; }
   // 试运行 1 回合
   const dry = await runMatchup(cand, 'example', { games: 1, rounds: 1, seed: `${seed}-dry` });
-  if (dry.exceptions) { out.problems = [`试运行中 decide() 抛出异常（${dry.exceptionCount} 次）——见下方样例`]; out.exceptions += dry.exceptions; out.exceptionCount += dry.exceptionCount; return out; }
+  if (dry.exceptions) { out.problems = [`试运行中 decide() 抛出异常（${dry.exceptionCount} 次）——见下方样例`]; out.exceptions += dry.exceptions; out.exceptionCount += dry.exceptionCount; out.errorSamples = dry.errorSamples; out.decideMs = dry.decideMs; return out; }
   out.compliant = true;
+  let calls = 0, total = 0;
   for (const oppId of OPPONENTS) {
     out.results[oppId] = await runMatchup(cand, oppId, { games, seed, verbose });
     out.exceptions += out.results[oppId].exceptions;
     out.exceptionCount += out.results[oppId].exceptionCount;
+    out.errorSamples.push(...out.results[oppId].errorSamples);
+    const d = out.results[oppId].decideMs;
+    out.decideMs.maxMs = Math.max(out.decideMs.maxMs, d.maxMs); calls += d.calls; total += d.avgMs * d.calls;
   }
+  out.errorSamples = out.errorSamples.slice(0, 3);
+  out.decideMs.calls = calls; out.decideMs.avgMs = calls ? r3(total / calls) : 0;
   const need = (f) => Math.ceil(games * f);
   out.needs = { l1ex: need(T.l1ex), l2ex: need(T.l2ex), l2demo: need(T.l2demo), l3: need(T.l3) };
   if (out.exceptions) {
-    out.problems = [`decide() 抛出异常：共 ${out.exceptionCount} 次（战报记录 ${out.exceptions} 条）——先修异常再谈分数`];
+    out.problems = [`decide() 抛出异常：共 ${out.exceptionCount} 次（战报记录 ${out.exceptions} 条）——先修异常再谈分数${out.errorSamples.length ? '：' + out.errorSamples.join('；') : ''}`];
     out.score = 0; out.level = 0; out.levelName = '策略异常'; return out;
   }
   out.score = Math.round(100 * OPPONENTS.reduce((acc, o) => acc + OPPONENT_WEIGHTS[o] * out.results[o].winRate, 0) * 10) / 10;
@@ -112,6 +153,8 @@ export async function evaluate(cand, { games = 20, seed = 'standard', verbose = 
 export async function bench(cand, oppId, { games = 10, seed = 'dev' } = {}) {
   return runMatchup(cand, oppId, { games, seed });
 }
+
+export { r3 };
 
 /** 两个策略直接对打（a 为红队） */
 export async function duel(a, b, { games = 20, seed = 'duel' } = {}) {

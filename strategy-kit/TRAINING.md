@@ -32,6 +32,8 @@ node check.mjs mybot.js                                          # 定级用：�
 | `results.<对手>.timeouts` / `rounds` | 超时回合数 / 总回合数（多 → 找不到人或太保守） |
 | `results.<对手>.kills` / `deaths` | 击杀 / 阵亡 |
 | `exceptions` | 策略异常次数（必须为 0） |
+| `errorSamples` | 最多 3 条异常样例，**带策略文件里的出错行**（`消息 @ decide (…/mybot.js:42:11)`） |
+| `decideMs` | `{calls, avgMs, maxMs}`：候选策略每次 `decide()` 的耗时；`maxMs > 2` 页面里会拖慢帧率（减少每步寻路 / 遍历） |
 | `history`（`--log`） | `{count, best, delta, isBest}`：同种子同场次下的历史最佳与本次差值 |
 | `reached` | 是否达到 `--level` 指定的目标（退出码同步：0 达到 / 1 未达到 / 2 无法加载） |
 
@@ -40,20 +42,21 @@ node check.mjs mybot.js                                          # 定级用：�
 ## 2. 迭代循环（建议每个 AI 会话都这样做）
 
 1. **基线**：先跑一次 `--json --seed dev --games 10 --log`，记下 `score`。
-2. **一次只改一个因素，并写明假设**。例如：
+2. **一局一局看过程**：每改一版先 `node strategy-kit/run.mjs <id>.js --vs demo-attack --seed dev`——地图、你的 `api.log()` 打点、击杀、异常（含出错行）、decide 耗时，几十秒内知道它是不是按你的意图在跑；有异常先修异常。
+3. **一次只改一个因素，并写明假设**。例如：
    - `accuracy` 低 → 收紧/放宽对齐阈值、缩短交战距离、只在目标慢速时开火；
    - `timeouts` 多 → 搜索逻辑（`api.roam` 的 `memory`/`breakWalls`、循声）；
    - 对 `demo-defense` 差 → 它会横向机动，试试更近的交战距离或等待其停下来再开火；
    - `deaths` 高 → 躲弹参数（`api.dodge` 的 `radius/horizon`）、更多横向移动、掩体。
-3. **每轮评估并比较**：`delta ≥ 噪声` 才算提升（见第 3 节）；没有提升就回退这次改动。
-4. **防过拟合**：迭代用 `--seed dev`，每 5~10 轮用 `--seed holdout` 复核一次；两套种子都提升才算真提升。**不要针对具体地图硬编码。**
-5. **版本管理**：保留 `versions/mybot.v3.js` 这样的快照，用 `rank.mjs` 在**同一组种子**下横向比较：
+4. **每轮评估并比较**：`delta ≥ 噪声` 才算提升（见第 3 节）；没有提升就回退这次改动。
+5. **防过拟合**：迭代用 `--seed dev`，每 5~10 轮用 `--seed holdout` 复核一次；两套种子都提升才算真提升。**不要针对具体地图硬编码。**
+6. **版本管理**：保留 `versions/mybot.v3.js` 这样的快照，用 `rank.mjs` 在**同一组种子**下横向比较：
    ```bash
    node rank.mjs versions/mybot.v3.js versions/mybot.v4.js mybot.js --seed dev --games 20
    node rank.mjs --duel versions/mybot.v3.js mybot.js --games 20        # 直接对打确认
    ```
-6. **定级**：觉得稳定后用默认标准种子跑 `node check.mjs mybot.js`；达到目标再 `--install`。
-7. **停止条件**：连续 5 轮无提升，或已达到「优秀」。
+7. **定级**：觉得稳定后用默认标准种子跑 `node check.mjs mybot.js`；达到目标再 `--install`。
+8. **停止条件**：连续 5 轮无提升，或已达到「优秀」。
 
 ## 3. 噪声有多大（决定"差多少才算提升"）
 

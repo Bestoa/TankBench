@@ -45,7 +45,7 @@ try {
   const verbose = !!opt('verbose', false);
   const res = await evaluate(cand, { games, seed, verbose });
   res.elapsedMs = Date.now() - t0;
-  res.errorSamples = [...errorSamples].slice(0, 3);
+  // res.errorSamples 由 lib/eval.mjs 从 error 事件收集（含策略文件里的出错行）
   res.targetLevel = targetLevel;
   res.reached = res.level >= targetLevel;
 
@@ -85,6 +85,8 @@ try {
       console.log(`${OK} L0 合规    结构 / 零 import / 禁用项 / 试运行 均通过`);
       const r = res.results, ex = r.example, at = r['demo-attack'], df = r['demo-defense'];
       for (const o of Object.values(r)) console.log(`  对手 ${o.opp.padEnd(12)} ${String(o.games).padStart(2)} 场：胜 ${o.wins}  平 ${o.draws}  负 ${o.losses}  异常 ${o.exceptionCount} 次  超时回合 ${o.timeouts}/${o.rounds}  击杀 ${o.kills}  命中率 ${pct(o.accuracy)}`);
+      const dm = res.decideMs;
+      console.log(`  decide 耗时  平均 ${dm.avgMs} ms，最大 ${dm.maxMs} ms（${dm.calls} 次调用）${dm.maxMs > 2 ? '  ⚠ 单次超过 2 ms，页面里会拖慢帧率：减少每步寻路 / 遍历' : ''}`);
       if (verbose) for (const o of Object.values(r)) console.log(`    ${o.opp} 逐场：` + o.perGame.map((g) => `#${g.i + 1} ${g.score}${g.timeouts ? 'T' : ''}`).join('  '));
       const totalTimeouts = ex.timeouts + at.timeouts + df.timeouts, totalRounds = ex.rounds + at.rounds + df.rounds;
       if (res.exceptions) {

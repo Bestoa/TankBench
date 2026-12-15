@@ -1,5 +1,5 @@
 // 试跑一个策略：不需要浏览器，直接在 Node 里与示例机器人（或指定对手）对战并报告结果。
-// 这是 STRATEGY_SPEC.md 推荐给策略作者的验证命令。
+// 规范推荐策略作者用 strategy-kit/run.mjs（带 api.log / 异常出错行 / 耗时）；本工具保留给页面玩家的"更多玩法"。
 //
 // 用法：
 //   node tools/try-strategy.mjs <策略文件.js> [选项]

@@ -1,7 +1,8 @@
 # 运行时日志：录制与分析（record.mjs / analyze.mjs）
 
 `check.mjs` 的分数告诉你**哪个环节弱**（命中率低 / 超时多 / 阵亡多）；这里告诉你**哪一秒、哪个决策错了**。
-两条命令，不需要浏览器：
+只想快速看一局的过程（地图、你的 `api.log()` 打点、击杀、异常出错行）：用 `run.mjs`，不用读本文；
+需要逐帧真值和死因分类时才用下面两条命令，不需要浏览器：
 
 ```bash
 node strategy-kit/record.mjs mybot.js --vs demo-attack --games 4 --seed dev     # 录 4 场 → .records/<候选>-vs-<对手>-t2-dev-<时间>.ndjson

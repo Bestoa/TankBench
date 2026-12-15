@@ -64,6 +64,7 @@ tank-battle/
 │  ├─ STRATEGY_SPEC.md             ★ 唯一需要阅读的策略开发规范（含 API 参考与两个 Demo 全文）
 │  ├─ STRATEGY_STANDARD.md         ★ 策略标准：合规 / 可用 / 良好 / 优秀 的精确指标
 │  ├─ check.mjs                    ★ 一条命令按标准判定（退出码 0/1/2；--json 分数；--log 历史）
+│  ├─ run.mjs                      ★ 跑一局看过程：地图、api.log 打点、击杀、异常出错行、decide 耗时
 │  ├─ record.mjs / analyze.mjs     ★ 录逐帧日志 / 出死亡报告（入口在本目录；格式与流程见 RECORDING.md）
 │  ├─ TRAINING.md                  ★ AI 自我提升循环（headless 打分 → 对比 → 迭代）
 │  ├─ rank.mjs / lib/eval.mjs      多版本同种子排名、直接对打；评估实现

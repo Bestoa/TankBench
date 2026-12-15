@@ -63,4 +63,4 @@ node strategy-kit/check.mjs <策略文件> --install           # 达到「可用
 
 - 怎么写策略：看同目录的 **`STRATEGY_SPEC.md`**（唯一需要阅读的文档）。
 - 达标技巧：规范第 11.0 节"实测经验法则"里的每一条，都是本标准测试里真实拉开差距的因素。
-- 想看每场比分、换对手、多方混战：用更灵活的 `node tools/try-strategy.mjs <文件> --vs demo-attack --games 10 --teams 4`。
+- 想看一局的过程（`api.log()` 打点、击杀、异常出错行、decide 耗时）：`node strategy-kit/run.mjs <文件> --vs demo-attack`；想看逐帧与死因：`record.mjs` + `analyze.mjs`（RECORDING.md）。

@@ -19,6 +19,9 @@ node strategy-kit/check.mjs mybot.js --json --seed dev --games 10 --log   # {"sc
 node strategy-kit/rank.mjs versions/mybot.v3.js versions/mybot.v4.js mybot.js   # 同种子下多版本排名
 node strategy-kit/rank.mjs --duel versions/mybot.v3.js mybot.js               # 直接对打
 
+# 跑一局看过程：地图、你的 api.log() 打点、击杀、异常（含策略文件里的出错行）、decide 耗时——写策略时最快的自调试方式
+node strategy-kit/run.mjs mybot.js --vs demo-attack --seed dev            # 多方 --teams 4；只看红队 log（--team all 全部）
+
 # 分数只说"哪个环节弱"，要说清"哪一秒为什么死"：录逐帧日志 + 死亡报告（见 RECORDING.md）
 node strategy-kit/record.mjs mybot.js --vs demo-attack --games 4 --seed dev    # → .records/xxx.ndjson
 node strategy-kit/analyze.mjs .records/xxx.ndjson --team 0                      # 每发命中的原因分类 + 结论 + 逐帧
@@ -31,6 +34,7 @@ node strategy-kit/analyze.mjs .records/xxx.ndjson --team 0                      
 | **`STRATEGY_SPEC.md`** | 策略作者（人或 AI）**唯一需要读的文档** | 目标、世界模型、坐标系、模块契约、**API 参考**（每个 `obs`/`cmd`/`api` 的签名/参数/返回/语义/示例）、行为配方、两个完整 Demo、经验法则、常量表 |
 | **`STRATEGY_STANDARD.md`** | 想知道"好"的定义的人 | 四级标准（合规 / 可用 / 良好 / 优秀）的精确指标与测试条件 |
 | `check.mjs` | 作者 / AI | **一条命令**按标准判定并给出结论（退出码 0/1/2）；`--json` 机器可读分数；`--log` 记录历史并与最佳比较；`--install` 顺手安装 |
+| `run.mjs` | 写策略 / 调试的 AI | **跑一局看过程**：ASCII 地图、逐条 `api.log()`（连续相同合并）、击杀、异常 + 出错行、结果与 decide 耗时；同 `--seed` 可复现 |
 | `TRAINING.md` | **做迭代的 AI** | headless 训练循环：怎么读分项指标、一次改一个因素、防过拟合、噪声幅度、版本对比 |
 | `RECORDING.md` | **要查"为什么死"的 AI** | 运行时日志（`record.mjs`）的格式参考 + 死因排查流程（`analyze.mjs` 的分类含义与对应改法）+ 用日志做训练数据 |
 | `record.mjs` / `analyze.mjs` | 做迭代的 AI | **录逐帧日志 / 出死亡报告**（入口在本目录，实现在仓库根目录 `tools/` 下，不需要读）；用法与输出见 RECORDING.md |
@@ -47,8 +51,10 @@ node strategy-kit/analyze.mjs .records/xxx.ndjson --team 0                      
 "> 阅读且只阅读 `strategy-kit/` 里的 `STRATEGY_SPEC.md`、`STRATEGY_STANDARD.md`、`TRAINING.md`（要查"为什么死"时再读 `RECORDING.md`），
 > 按规范写一个策略，保存为 `strategy-kit/<id>.js`；然后按 TRAINING.md 的循环：
 > `node strategy-kit/check.mjs <id>.js --json --seed dev --games 10 --log`，读取 score 与分项指标，一次改一个因素；
-> `deaths` 偏高时 `node strategy-kit/record.mjs <id>.js --vs <对手> --games 4 --seed dev` 录日志，
-> 再 `node strategy-kit/analyze.mjs <打印出的日志路径> --team 0` 看每发命中的分类，按 RECORDING.md 第 1 节的对照表改对应分支；
+> 写的时候在关键分支用 `api.log()` 打点；每改一版先 `node strategy-kit/run.mjs <id>.js --vs <对手> --seed dev` 看一局：
+> 它每步在想什么、有没有异常（异常会指出策略文件里的行号）、decide 耗时是否超标；
+> `deaths` 偏高时再 `node strategy-kit/record.mjs <id>.js --vs <对手> --games 4 --seed dev` 录日志，
+> `node strategy-kit/analyze.mjs <打印出的日志路径> --team 0` 看每发命中的分类与阵亡前的打点，按 RECORDING.md 第 1 节的对照表改对应分支；
 > 直到 `node strategy-kit/check.mjs <id>.js` 的结论至少为「良好」，再用 `--seed other` 复核一次（两组地图都达标才算数）。
 > 所有命令从仓库根目录执行（在本目录内执行也可以）。
 
