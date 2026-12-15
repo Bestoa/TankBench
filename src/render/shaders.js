@@ -66,7 +66,7 @@ fn hash21(p : vec2f) -> f32 {
 // ---------------------------------------------------------------- 实例
 struct VSOut {
   @builtin(position) position : vec4f,
-  @location(0) p : vec2f,       // 旋转后的局部坐标（世界单位），中心为原点
+  @location(0) p : vec2f,       // 图元自身坐标系里的局部坐标（未旋转，世界单位），中心为原点；供片元 SDF 使用
   @location(1) shape : f32,
   @location(2) color : vec4f,
   @location(3) size : vec2f,
@@ -82,9 +82,11 @@ const QUAD : array<vec2f, 6> = array<vec2f, 6>(
   let l = quad[vi];
   let c = cos(inst.rotShape.x);
   let s = sin(inst.rotShape.x);
-  let r = vec2f(l.x * c - l.y * s, l.x * s + l.y * c);
-  let local = r * inst.posSize.zw;
-  return VSOut(vec4f(toClip(inst.posSize.xy + local), 0.0, 1.0), local, inst.rotShape.y, inst.color, inst.posSize.zw);
+  // 先缩放成 w×h 的矩形（图元局部坐标），再整体旋转。
+  // 顺序不能反：若先旋转单位方块再按屏幕 x/y 缩放，细长矩形（履带、炮管、连线）在斜向会被压成扁平的"翅膀"。
+  let local = l * inst.posSize.zw;
+  let r = vec2f(local.x * c - local.y * s, local.x * s + local.y * c);
+  return VSOut(vec4f(toClip(inst.posSize.xy + r), 0.0, 1.0), local, inst.rotShape.y, inst.color, inst.posSize.zw);
 }
 
 fn sdBox(p : vec2f, b : vec2f) -> f32 {

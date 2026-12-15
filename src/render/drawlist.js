@@ -37,7 +37,7 @@ export class DrawList {
 const C = {
   brick: [0.74, 0.36, 0.22, 1], brickDark: [0.52, 0.25, 0.15, 1], mortar: [0.32, 0.15, 0.1, 1],
   steel: [0.6, 0.65, 0.74, 1], steelDark: [0.4, 0.45, 0.55, 1], steelLight: [0.86, 0.9, 0.98, 1],
-  tread: [0.09, 0.09, 0.11, 1], barrel: [0.07, 0.07, 0.09, 1],
+  tread: [0.4, 0.42, 0.48, 1], treadLight: [0.58, 0.6, 0.66, 1], barrel: [0.07, 0.07, 0.09, 1],
   wreck: [0.17, 0.17, 0.19, 1], wreckDark: [0.09, 0.09, 0.1, 1],
   white: [1, 1, 1, 1],
 };
@@ -130,11 +130,12 @@ function paintTank(dl, t, time) {
   const px = Math.cos(h + Math.PI / 2), py = Math.sin(h + Math.PI / 2);
   // 地面阴影
   dl.circle(t.x + 0.06, t.y + 0.08, 1.05, [0, 0, 0, 0.35]);
-  // 履带
-  dl.rect(t.x + px * 0.36, t.y + py * 0.36, 0.98, 0.24, C.tread, h);
-  dl.rect(t.x - px * 0.36, t.y - py * 0.36, 0.98, 0.24, C.tread, h);
-  dl.rect(t.x + px * 0.36, t.y + py * 0.36, 0.9, 0.08, [0.2, 0.2, 0.23, 1], h);
-  dl.rect(t.x - px * 0.36, t.y - py * 0.36, 0.9, 0.08, [0.2, 0.2, 0.23, 1], h);
+  // 履带：钢灰色，紧贴车体两侧（只比车体长一点，不再外叉）
+  const TO = 0.34;                                   // 履带中心线到车体中轴的距离
+  dl.rect(t.x + px * TO, t.y + py * TO, 0.9, 0.22, C.tread, h);
+  dl.rect(t.x - px * TO, t.y - py * TO, 0.9, 0.22, C.tread, h);
+  dl.rect(t.x + px * (TO + 0.04), t.y + py * (TO + 0.04), 0.8, 0.07, C.treadLight, h);   // 履带面上的浅色纹
+  dl.rect(t.x - px * (TO + 0.04), t.y - py * (TO + 0.04), 0.8, 0.07, C.treadLight, h);
   // 车体
   dl.rect(t.x, t.y, 0.78, 0.66, dark, h);
   dl.rect(t.x, t.y, 0.64, 0.52, base, h);
