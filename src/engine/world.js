@@ -287,6 +287,7 @@ export class World {
     this.bullets.push({ x: mx, y: my, vx: dx * B.speed, vy: dy * B.speed, team: t.team, owner: t.id, color: t.color, life: B.life });
     t.shots++;
     this.sounds.push({ x: mx, y: my, t: this.battleTime, team: t.team });
+    this._emit({ type: 'fire', team: t.team, owner: t.id, x: mx, y: my, angle: a });
     this._muzzle(mx, my, a);
   }
 
@@ -300,6 +301,8 @@ export class World {
       if (cell !== EMPTY) {
         { const o = this.tanks.find((t) => t.id === b.owner); if (o) o.wallHits = (o.wallHits || 0) + 1; }
         const back = Math.atan2(-b.vy, -b.vx);
+        const broke = cell === BRICK && this.brickHp[cy * this.w + cx] <= 1;
+        this._emit({ type: 'wallHit', team: b.team, owner: b.owner, x: b.x, y: b.y, cx, cy, cell, broke });
         if (cell === BRICK) this._damageCell(cx, cy);
         this._sparks(b.x - b.vx * dt * 0.4, b.y - b.vy * dt * 0.4, back, cell === BRICK ? [1, 0.6, 0.3] : [0.85, 0.9, 1], 5);
         b.dead = true; anyDead = true; continue;
@@ -332,6 +335,7 @@ export class World {
     t.hp -= T.damage;
     t.flash = 0.15;
     t.lastHit = { byTeam: b.team, time: this.battleTime, angle: Math.atan2(b.vy, b.vx) };
+    this._emit({ type: 'hit', team: t.team, id: t.id, byTeam: b.team, byId: b.owner, x: b.x, y: b.y, damage: T.damage, hp: t.hp });
     this._sparks(b.x, b.y, Math.atan2(b.vy, b.vx), [1, 0.95, 0.8], 8);
     if (t.hp <= 0) this._killTank(t, killer);
   }

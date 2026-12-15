@@ -81,3 +81,18 @@ score 的统计涨落（1 个标准差）大约是：
 - `exceptions` 必须为 0；任何一轮出现异常，先修异常再谈分数。
 - 不合规（`compliant=false`）的版本 `score=0`，不要拿它比较。
 - 策略仍然要遵守 `STRATEGY_SPEC.md` 第 4 节（零 import、同步、无禁用项）——`check.mjs` 会静态检查。
+
+## 6. 分数答不出"为什么"时：逐帧日志
+
+`score` 和分项指标只告诉你**哪个环节**弱，不告诉你**哪一秒、哪个决策**错了。要看过程，用根目录的记录器：
+
+```bash
+node tools/record.mjs mybot.js --vs demo-attack --seed dev --hz 20   # → .records/mybot-vs-demo-attack-…ndjson
+```
+
+每行一个 JSON：`meta`（引擎参数快照）、`round`（地图 + 出生点）、`frame`（每 1/hz 秒：全部坦克真值、它的 `cmd`、它看到的 `obs`——敌人/炮弹的完整位置与速度）、`event`（`fire` / `hit` / `wallHit` / `wallBreak` / `kill` / `error` / `log`…全部事件不受采样影响）、`game`（比分与累计数据）。同 `--seed` 可完整复现。
+
+典型用法：
+- 命中率低：把每次 `fire` 与随后的 `hit` / `wallHit` 配对，看是**被墙挡**（`wallHit` 多 → 预判前先查 `hasLineOfSight`）还是**打空**（都没有 → 收紧对齐阈值）。
+- 阵亡高：取被 `hit` 前几帧的 `obs.bl`，看炮弹是否在感知范围内却没触发 `dodge`（躲闪半径/视野问题）还是躲了没躲开（转向太慢）。
+- 生成训练数据：`frame.tanks[i].obs`（策略输入）→ `frame.tanks[i].cmd`（策略输出）就是现成的模仿学习样本；reward 可离线从 `hit` / `kill` / `roundEnd` 事件计算，不用改引擎。

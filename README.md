@@ -53,6 +53,7 @@ node strategy-kit/check.mjs mybot.js --install     # 3. 一条命令：按标准
 - 策略文件**零 `import`**：预判、躲弹、避墙转向、A* 导航、巡逻、掩体、选点等能力全部通过 `api.xxx()` 提供。
 - 编辑器提示：`strategies/strategy-api.d.ts`，在策略文件首行加 `/// <reference path="../strategies/strategy-api.d.ts" />`。
 - 更多玩法（换对手、多方混战、看每场比分）：`node tools/try-strategy.mjs <文件> --vs demo-attack --games 10 --teams 4`。
+- 要看**过程**而不只是比分：`node tools/record.mjs <文件> --vs demo-attack` 把逐帧真值 + 策略的输入 `obs` / 输出 `cmd` + 全部事件（开火 / 命中 / 撞墙 / 击杀…）录成 NDJSON，供精细分析或生成训练数据。
 
 ## 架构
 
@@ -98,6 +99,7 @@ tank-battle/
 │  ├─ lib/strategies.mjs           按 id 或路径加载策略（check / try / diag 共用）
 │  ├─ headless.mjs                 引擎自检（npm test）
 │  ├─ diag.mjs                     逐秒/逐帧诊断某辆坦克
+│  ├─ record.mjs                   运行时记录器：逐帧真值 + obs/cmd + 事件 → NDJSON（.records/）
 │  ├─ cdp-check.mjs                无头 Chrome 真跑页面：收集异常 + 截图
 │  ├─ build-spec.mjs               把 Demo/类型声明源码同步进规范文档
 │  └─ fixtures/spec-hunter.js      只依据规范写的测试策略

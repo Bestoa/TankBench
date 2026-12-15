@@ -4,6 +4,9 @@ node_modules/
 # strategy-kit 运行时产物（check.mjs --log 生成）
 strategy-kit/history/
 
+# 运行时日志（tools/record.mjs 生成）
+.records/
+
 # 本地临时文件
 .verify/
 .verify
