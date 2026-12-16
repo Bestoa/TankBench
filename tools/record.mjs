@@ -122,8 +122,8 @@ write({
   type: 'meta', version: 2, created: new Date().toISOString(), hz, every, obs: obsMode, step: STEP, teams, rounds, games, seed,
   config: JSON.parse(JSON.stringify(CONFIG)),
   strategies: [
-    { role: 'candidate', id: cand.id, name: cand.name, file: cand.source },
-    { role: 'opponent', id: opp.id, name: opp.name, file: opp.source },
+    { role: 'candidate', id: cand.id, name: cand.name, file: cand.source, params: cand.params ?? {} },
+    { role: 'opponent', id: opp.id, name: opp.name, file: opp.source, params: opp.params ?? {} },
   ],
 });
 

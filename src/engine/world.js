@@ -70,7 +70,7 @@ export class World {
   /** 调用策略的 create()；失败则返回 null（坦克将静止）并把错误送进战报 */
   _safeCreate(tank, strat) {
     try {
-      const brain = strat.create(tank.api);
+      const brain = strat.create(tank.api, strat.params);   // params：策略自己声明的可调参数（可能被训练工具覆盖）
       if (!brain || typeof brain.decide !== 'function') throw new Error('create(api) 必须返回带 decide(obs) 方法的对象');
       return brain;
     } catch (e) {

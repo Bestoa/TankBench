@@ -43,7 +43,9 @@ node check.mjs mybot.js                                          # 定级用：�
 
 1. **基线**：先跑一次 `--json --seed dev --games 10 --log`，记下 `score`。
 2. **一局一局看过程**：每改一版先 `node strategy-kit/run.mjs <id>.js --vs demo-attack --seed dev`——地图、你的 `api.log()` 打点、击杀、异常（含出错行）、decide 耗时，几十秒内知道它是不是按你的意图在跑；有异常先修异常。
-3. **一次只改一个因素，并写明假设**。例如：
+3. **一次只改一个因素，并写明假设**。把可调参数放进策略的 `params` 字段（规范 4.4 节）后，用
+   `node strategy-kit/sweep.mjs mybot.js --variants '{"基线":{}, "a":{"orbitDist":6}, "b":{"orbitDist":8}}' --seed dev --games 10`
+   在**同一组地图**上并行评估多组取值，按 score 排名并给出相对基线的 Δ——比手改文件再 `rank.mjs` 快得多，也不会被地图差异干扰。例如：
    - `accuracy` 低 → 收紧/放宽对齐阈值、缩短交战距离、只在目标慢速时开火；
    - `timeouts` 多 → 搜索逻辑（`api.roam` 的 `memory`/`breakWalls`、循声）；
    - 对 `demo-defense` 差 → 它会横向机动，试试更近的交战距离或等待其停下来再开火；

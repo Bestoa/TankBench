@@ -83,7 +83,7 @@ node strategy-kit/analyze.mjs .records/xxx.ndjson --team 0                      
 | `obs` | `full` / `summary` / `none`，决定 `frame.tanks[].obs` 的内容 |
 | `teams` / `rounds` / `games` / `seed` | 对局设置；第 g 场的实际种子是 `${seed}-${g}` |
 | `config` | 引擎参数整份快照：`tank`（radius 0.4、maxSpeed 3.4、accel 10、turnRate 2.8、fireCooldown 0.8、damage 22…）、`bullet`（speed 14、life 1.6）、`sensor`（range 13、noise 0.12）、`round`、`map` |
-| `strategies[]` | `{role: candidate\|opponent, id, name, file}` |
+| `strategies[]` | `{role: candidate\|opponent, id, name, file, params}`；`params` 是本局实际用的参数表（策略模块的 `params` 字段，见规范 4.4 节），复现时照抄 |
 
 ### `round` — 每回合开始一条
 

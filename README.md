@@ -67,6 +67,7 @@ tank-battle/
 │  ├─ run.mjs                      ★ 跑一局看过程：地图、api.log 打点、击杀、异常出错行、decide 耗时
 │  ├─ record.mjs / analyze.mjs     ★ 录逐帧日志 / 出死亡报告（入口在本目录；格式与流程见 RECORDING.md）
 │  ├─ TRAINING.md                  ★ AI 自我提升循环（headless 打分 → 对比 → 迭代）
+│  ├─ sweep.mjs                    ★ 参数扫描 + 并行评估（策略把旋钮放进 params 字段，规范 4.4 节）
 │  ├─ rank.mjs / lib/eval.mjs      多版本同种子排名、直接对打；评估实现
 │  ├─ new.mjs / template.js        新建策略骨架
 │  └─ <你的策略>.js                在这里试验；--install 后才进入 strategies/

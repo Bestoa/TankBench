@@ -28,8 +28,8 @@ export function timed(spec) {
   const stat = { calls: 0, totalMs: 0, maxMs: 0 };
   return {
     ...spec, stat,
-    create(api) {
-      const brain = spec.create(api);
+    create(api, params) {                       // 透传 params：World 调用 create(api, strat.params)
+      const brain = spec.create(api, params);
       if (!brain || typeof brain.decide !== 'function') return brain;
       return { decide(obs) { const t0 = now(); const r = brain.decide(obs); const ms = now() - t0; stat.calls++; stat.totalMs += ms; if (ms > stat.maxMs) stat.maxMs = ms; return r; } };
     },
@@ -113,7 +113,7 @@ export async function runMatchup(cand0, oppId, { games = 20, rounds = 3, seed = 
 
 /** 完整评估：L0 + 三个对手。返回 { compliant, problems, id, name, results, score, level, ... } */
 export async function evaluate(cand, { games = 20, seed = 'standard', verbose = false } = {}) {
-  const out = { id: cand.id, name: cand.name, file: cand.source, games, seed, compliant: false, problems: [], results: {}, score: 0, level: 0, levelName: LEVEL_NAMES[0], exceptions: 0, exceptionCount: 0, errorSamples: [], decideMs: { calls: 0, avgMs: 0, maxMs: 0 }, needs: {} };
+  const out = { id: cand.id, name: cand.name, file: cand.source, params: cand.params ?? {}, games, seed, compliant: false, problems: [], results: {}, score: 0, level: 0, levelName: LEVEL_NAMES[0], exceptions: 0, exceptionCount: 0, errorSamples: [], decideMs: { calls: 0, avgMs: 0, maxMs: 0 }, needs: {} };
   const problems = staticCheck(readFileSync(cand.source, 'utf8'));
   if (problems.length) { out.problems = problems; return out; }
   // 试运行 1 回合

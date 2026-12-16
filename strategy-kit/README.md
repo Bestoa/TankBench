@@ -14,8 +14,10 @@ node strategy-kit/check.mjs mybot.js --seed other    # 换一组地图再测一�
 # 3. 达标后安装到游戏（复制到 ../strategies/），npm start 后刷新页面即可选用
 node strategy-kit/check.mjs mybot.js --install
 
-# AI 自我提升循环（见 TRAINING.md）：机器可读分数 + 历史 + 版本排名
-node strategy-kit/check.mjs mybot.js --json --seed dev --games 10 --log   # {"score": 63.0, "level": 2, ...}
+# AI 自我提升循环（见 TRAINING.md）：机器可读分数 + 历史 + 版本排名 + 参数扫描
+node strategy-kit/check.mjs mybot.js --json --seed dev --games 10 --log   # {"score": 63.0, "level": 2, "params": {...}, ...}
+node strategy-kit/sweep.mjs mybot.js --variants '{"近战":{"orbitDist":3},"远战":{"orbitDist":7},"基线":{}}' --games 10 --seed dev
+                                                                        # 策略把旋钮放进 params 字段 → 不改源码并行扫参数，按 score 排名（规范 4.4 节）
 node strategy-kit/rank.mjs versions/mybot.v3.js versions/mybot.v4.js mybot.js   # 同种子下多版本排名
 node strategy-kit/rank.mjs --duel versions/mybot.v3.js mybot.js               # 直接对打
 
@@ -38,6 +40,7 @@ node strategy-kit/analyze.mjs .records/xxx.ndjson --team 0                      
 | `TRAINING.md` | **做迭代的 AI** | headless 训练循环：怎么读分项指标、一次改一个因素、防过拟合、噪声幅度、版本对比 |
 | `RECORDING.md` | **要查"为什么死"的 AI** | 运行时日志（`record.mjs`）的格式参考 + 死因排查流程（`analyze.mjs` 的分类含义与对应改法）+ 用日志做训练数据 |
 | `record.mjs` / `analyze.mjs` | 做迭代的 AI | **录逐帧日志 / 出死亡报告**（入口在本目录，实现在仓库根目录 `tools/` 下，不需要读）；用法与输出见 RECORDING.md |
+| `sweep.mjs` | 做迭代的 AI | **参数扫描 + 并行评估**：对带 `params` 字段的策略，同一组种子下评估多组参数变体并排名；`--list-keys` 看默认参数；不合规 / 未知参数的变体单独标出 |
 | `rank.mjs` | 做迭代的 AI | 多版本在相同种子下排名；`--duel` 两策略直接对打 |
 | `new.mjs` / `template.js` | 作者 | 起手骨架（= 规范里的最小示例） |
 | `lib/eval.mjs` | 脚本内部 | 评估实现（对局统计、分数、等级） |
@@ -53,6 +56,8 @@ node strategy-kit/analyze.mjs .records/xxx.ndjson --team 0                      
 > `node strategy-kit/check.mjs <id>.js --json --seed dev --games 10 --log`，读取 score 与分项指标，一次改一个因素；
 > 写的时候在关键分支用 `api.log()` 打点；每改一版先 `node strategy-kit/run.mjs <id>.js --vs <对手> --seed dev` 看一局：
 > 它每步在想什么、有没有异常（异常会指出策略文件里的行号）、decide 耗时是否超标；
+> 可调参数（交战距离、对齐阈值、躲弹半径…）放进模块的 `params` 字段（规范 4.4 节），用
+> `node strategy-kit/sweep.mjs <id>.js --variants '{"名":{"参数":值},"基线":{}}' --seed dev` 并行扫描，Δ 小于噪声（10 场 ±9）不下结论；
 > `deaths` 偏高时再 `node strategy-kit/record.mjs <id>.js --vs <对手> --games 4 --seed dev` 录日志，
 > `node strategy-kit/analyze.mjs <打印出的日志路径> --team 0` 看每发命中的分类与阵亡前的打点，按 RECORDING.md 第 1 节的对照表改对应分支；
 > 直到 `node strategy-kit/check.mjs <id>.js` 的结论至少为「良好」，再用 `--seed other` 复核一次（两组地图都达标才算数）。

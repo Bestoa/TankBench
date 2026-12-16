@@ -3,6 +3,9 @@
 //   // @ts-check
 //   /// <reference path="./strategy-api.d.ts" />
 
+/** JSON 值：params 里的每一项都必须是这种类型 */
+export type Json = null | boolean | number | string | Json[] | { [k: string]: Json };
+
 /** 策略模块的默认导出对象 */
 export interface Strategy {
   /** 唯一 id：1~32 位字母、数字、_ 或 - */
@@ -11,8 +14,14 @@ export interface Strategy {
   name: string;
   /** 一句话描述（可选） */
   description?: string;
-  /** 每辆坦克、每个回合开始时调用一次；返回的大脑必须含 decide */
-  create(api: StrategyApi): Brain;
+  /**
+   * 可选：可调参数表（参数名 → JSON 值），即策略的"旋钮"：交战距离、对齐阈值、躲弹半径……
+   * 引擎在 create 时原样传入；strategy-kit/sweep.mjs 派生变体时覆盖其中几项再评估，不用改源码。
+   * 用法：create(api, params) 里 `const P = { ...默认值, ...params }`。约束：值必须是 JSON 类型，加载时会校验。
+   */
+  params?: Record<string, Json>;
+  /** 每辆坦克、每个回合开始时调用一次；返回的大脑必须含 decide。params = 本策略的参数表（可能被训练工具覆盖过） */
+  create(api: StrategyApi, params?: Record<string, Json>): Brain;
 }
 
 export interface Brain {

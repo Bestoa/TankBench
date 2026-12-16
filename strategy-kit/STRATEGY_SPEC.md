@@ -154,7 +154,9 @@ export default {
   id: 'mybot',              // 必填，唯一，/^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$/
   name: '我的机器人',         // 必填，非空
   description: '一句话',      // 可选
-  create(api) {              // 必填；每辆坦克每回合调用一次
+  params: { orbitDist: 5 },  // 可选：可调参数表（见 4.4），值必须是 JSON 类型
+  create(api, params) {      // 必填；每辆坦克每回合调用一次；params = 上面的参数表（可能被 sweep.mjs 覆盖过）
+    const P = { orbitDist: 5, ...params };   // 默认值 ∪ 传入值
     // 你的记忆放这里（闭包变量）
     return {
       decide(obs) {          // 必填；每步调用
@@ -167,7 +169,7 @@ export default {
 
 ### 4.2 生命周期
 
-加载文件 → 校验（用假 `api` 调一次 `create`，只看返回结构）→ 每回合对每辆坦克 `create(api)` 一次 → 存活期间每步 `decide(obs)` → 回合结束丢弃。
+加载文件 → 校验（用假 `api` 调一次 `create(api, params)`，只看返回结构）→ 每回合对每辆坦克 `create(api, params)` 一次 → 存活期间每步 `decide(obs)` → 回合结束丢弃。
 
 ### 4.3 禁止与容错
 
@@ -185,6 +187,16 @@ export default {
 - `throttle`/`turn` 越界被夹到 `[-1,1]`，`NaN` 当 0；`aim` 非有限数被忽略（炮塔不动）。
 - 返回 `undefined`/`null` 等价于 `{ throttle: 0, turn: 0, aim: null, fire: false }`。
 
+### 4.4 可调参数 `params`（可选，强烈建议）
+
+把策略的"旋钮"——理想交战距离、开火对齐阈值、躲弹半径、环绕周期……——放进模块的 `params` 字段，而不是写死在 `create` 里；`create(api, params)` 用 `{ ...默认值, ...params }` 合并后使用。好处：
+
+- `node strategy-kit/sweep.mjs <文件> --variants '{"近战":{"orbitDist":3},"远战":{"orbitDist":7}}'` 可以**不改源码、并行**评估几十组参数（同一组地图种子，差异只来自参数），按 score 排名输出（见 TRAINING.md 第 2 节）。
+- `check.mjs --json` 与 `record.mjs` 的日志 `meta` 会带上本局实际用的参数，复现时不会忘记当时调到了什么。
+- 加载时会校验：`params` 必须是对象，值必须是 JSON 类型（数字 / 字符串 / 布尔 / null / 数组 / 普通对象），不能含函数、`undefined`、`NaN`。
+
+不写 `params` 的策略完全合法；写了但 `create` 不用传入值的 `params` 也合法，只是扫描工具对它无效。`api.config` 是引擎常量（速度、冷却、感知半径），只读，与 `params` 无关。
+
 ---
 
 ## 5. API 参考
@@ -200,6 +212,9 @@ export default {
 //   // @ts-check
 //   /// <reference path="./strategy-api.d.ts" />
 
+/** JSON 值：params 里的每一项都必须是这种类型 */
+export type Json = null | boolean | number | string | Json[] | { [k: string]: Json };
+
 /** 策略模块的默认导出对象 */
 export interface Strategy {
   /** 唯一 id：1~32 位字母、数字、_ 或 - */
@@ -208,8 +223,14 @@ export interface Strategy {
   name: string;
   /** 一句话描述（可选） */
   description?: string;
-  /** 每辆坦克、每个回合开始时调用一次；返回的大脑必须含 decide */
-  create(api: StrategyApi): Brain;
+  /**
+   * 可选：可调参数表（参数名 → JSON 值），即策略的"旋钮"：交战距离、对齐阈值、躲弹半径……
+   * 引擎在 create 时原样传入；strategy-kit/sweep.mjs 派生变体时覆盖其中几项再评估，不用改源码。
+   * 用法：create(api, params) 里 `const P = { ...默认值, ...params }`。约束：值必须是 JSON 类型，加载时会校验。
+   */
+  params?: Record<string, Json>;
+  /** 每辆坦克、每个回合开始时调用一次；返回的大脑必须含 decide。params = 本策略的参数表（可能被训练工具覆盖过） */
+  create(api: StrategyApi, params?: Record<string, Json>): Brain;
 }
 
 export interface Brain {
@@ -993,6 +1014,7 @@ node strategy-kit/check.mjs mybot.js --install           # 达到「可用」后
 - [ ] `navigate`/`roam` 同一帧只调一个；每帧寻路 ≤ 2 次
 - [ ] 填了 `debug.label`；躲弹分支的 label 含"躲"字（死亡报告靠它统计躲闪反应）
 - [ ] 关键分支有 `api.log()` 打点，`node strategy-kit/run.mjs <文件>` 能看懂它每步在想什么、没有异常（异常会给出策略文件里的行号）
+- [ ] 可调参数放在模块的 `params` 字段里、`create(api, params)` 用 `{ ...默认值, ...params }` 合并（`sweep.mjs` 才能扫；值必须是 JSON 类型）
 - [ ] `node strategy-kit/check.mjs <文件>`：至少「可用」，目标「良好」
 
 **常见坑**
