@@ -88,14 +88,14 @@ node strategy-kit/rank.mjs --round-robin versions/mybot.v1.js versions/mybot.v2.
 
 ### 2b. 第二个目标：4 方混战（`--teams 4`）
 
-1v1 分只说明单挑能力。页面默认是 4 方混战，规则不同（地图 36×36、出生点四等分、超时按存活坦克平均血量判胜）、对手行为也不同（官方策略的"残局"条件 `aliveTeams ≤ 2` 在 1v1 里恒成立，混战里才是真残局）。实测：参考策略 `kit-verify` 1v1「良好」（≈ 79），在混战里只有 43 / 42 分——**和示例（42）一个水平，低于两个 Demo（52~58）**——击杀多但死得早。
+1v1 分只说明单挑能力。页面默认是 4 方混战，规则不同（地图 36×36、出生点四等分、超时按存活坦克平均血量判胜）、对手行为也不同（官方策略的"残局"条件 `aliveTeams ≤ 2` 在 1v1 里恒成立，混战里才是真残局）。实测：参考策略 `kit-verify` 1v1「良好」（≈ 76），在混战里只有 53 / 41 分——**和示例（40）相仿，低于两个 Demo（49~59）**，而且两套种子差了 12 分——击杀多但死得早，且稳定性差。
 
 ```bash
 node strategy-kit/check.mjs mybot.js --teams 4 --json --seed dev --games 20 --log    # 混战分 = 100×(4−平均名次)/3，随机 ≈ 50
 node strategy-kit/sweep.mjs mybot.js --teams 4 --variants '{"基线":{},"保守":{"noDodgeDist":3}}' --seed dev
 ```
 
-阈值：可用 ≥ 45、良好 ≥ 55、优秀 ≥ 65（官方基线 example ≈ 42、demo-attack ≈ 52~58、demo-defense ≈ 49~57）。两个模式各自记录历史（`teams` 字段），**两边都过「良好」才算真正的良好**。混战里常见的问题：目标选择（`nearest(enemies)` 未必该打）、多方向来袭只躲得了一颗、循声走进别人的战场、"不让别人互耗"地到处追人。调试仍用 `run.mjs --teams 4` / `record.mjs --teams 4` + `analyze.mjs`。
+阈值：可用 ≥ 45、良好 ≥ 55、优秀 ≥ 65（官方基线 example ≈ 40、demo-attack ≈ 54~59、demo-defense ≈ 49~54）。两个模式各自记录历史（`teams` 字段），**两边都过「良好」才算真正的良好**。混战里常见的问题：目标选择（`nearest(enemies)` 未必该打）、多方向来袭只躲得了一颗、循声走进别人的战场、"不让别人互耗"地到处追人。调试仍用 `run.mjs --teams 4` / `record.mjs --teams 4` + `analyze.mjs`。
 
 **锁圈**：回合 180 s；40 s 后圈每 10 s 向中心收一步（160 s 收到半径 5 格），圈外每秒掉 6 血。死亡报告里"击杀者：锁圈"表示圈外耗血致死——用 `api.zoneAvoid`（官方策略都是一行接入的）；`obs.zone.nextT` 是下一步开始时刻，提前 8 秒动身；固守边缘死角的打法在锁圈下必败（`api.defensiveSpot` 已优先选圈心附近的阵地）。
 

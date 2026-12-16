@@ -29,7 +29,16 @@ async function listStrategies() {
   }
 }
 
-const server = createServer(async (req, res) => {
+// 请求处理里的任何异常（典型：畸形百分号编码让 decodeURIComponent 抛 URIError）都要变成 4xx 响应，
+// 而不是让未处理的 rejection 把整个进程带崩
+const server = createServer((req, res) => {
+  handle(req, res).catch((e) => {
+    res.writeHead(400, { 'content-type': 'text/plain; charset=utf-8' });
+    res.end('400 ' + ((e && e.message) || String(e)));
+  });
+});
+
+async function handle(req, res) {
   const url = new URL(req.url, 'http://localhost');
   if (url.pathname === '/__strategies' || url.pathname === '/strategies/manifest.json') {
     const body = JSON.stringify(await listStrategies());
@@ -51,7 +60,7 @@ const server = createServer(async (req, res) => {
     res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' });
     res.end('404 ' + pathname);
   }
-});
+}
 
 server.listen(PORT, '127.0.0.1', () => {
   console.log(`坦克大战已启动: http://127.0.0.1:${PORT}/`);

@@ -233,9 +233,9 @@ export class HUD {
         const champs = ev.standings.filter((s) => s.score === top.score && top.score > 0);
         const names = champs.map((s) => `<b style="color:${css(w.teams[s.team].color)}">${w.teams[s.team].name}</b>`).join('、');
         const table = ev.standings.map((s) => `${w.teams[s.team].name} ${s.score}胜/${s.kills}杀`).join('　');
-        this.showBanner(
-          champs.length > 1 ? `${names} 并列夺冠` : `🏆 ${names} 夺冠`,
-          table, champs.length ? css(w.teams[champs[0].team].color) : null, 0, true, '▶ 再来一局');
+        // 全部回合平局（无人得分）：没有冠军，别显示成"🏆  夺冠"
+        const title = champs.length > 1 ? `${names} 并列夺冠` : champs.length === 1 ? `🏆 ${names} 夺冠` : '🤝 全场平局，无人夺冠';
+        this.showBanner(title, table, champs.length ? css(w.teams[champs[0].team].color) : null, 0, true, '▶ 再来一局');
         this.log(`比赛结束：${table}`, ev.t);
         break;
       }

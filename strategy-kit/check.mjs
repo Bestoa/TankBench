@@ -7,7 +7,7 @@
 //   --games N                       每个对手的场次数（默认 20）
 //   --seed <基串>                   地图种子基串（默认 standard）；训练迭代建议用 --seed dev，见 TRAINING.md
 //   --teams N                       N ≥ 3 时按 N 方混战标准：候选 + N-1 个对手同场、轮换出生位；score = 100×(N−平均名次)/(N−1)（随机 = 50）
-//                                   默认对手为官方三策略；阈值：可用 ≥ 45 / 良好 ≥ 55 / 优秀 ≥ 65（官方基线 example ≈ 42、demo-attack ≈ 52~58、demo-defense ≈ 49~57）
+//                                   默认对手为官方三策略；阈值：可用 ≥ 45 / 良好 ≥ 55 / 优秀 ≥ 65（官方基线 example ≈ 40、demo-attack ≈ 54~59、demo-defense ≈ 49~54）
 //   --vs a,b,…                      自定义对手（训练用）：策略 id / 文件 / strategy-kit 里的文件，逗号分隔；
 //                                   1v1 = 对每个对手各打 N 场，score = 胜率等权平均；--teams N 时需正好 N-1 个。
 //                                   ⚠ 这种分数不评级、不与标准分可比（阈值按官方三策略标定）；定级请去掉 --vs
@@ -98,7 +98,7 @@ try {
         const m = res.melee, n = m.rounds;
         console.log(`  混战 ${m.teams} 方（本策略 + ${m.lineup.slice(1).join(' + ')}），${games} 场×${m.rounds / games} 回合，轮换出生位`);
         console.log(`  夺冠 ${m.wins}/${n}  平 ${m.draws}  前二 ${m.top2}/${n} (${pct(m.top2Rate)})  平均名次 ${m.avgRank}  存活 ${pct(m.survivalRate)}  击杀/阵亡 ${m.kills}/${m.deaths}  命中率 ${pct(m.accuracy)}  超时回合 ${m.timeouts}/${n}`);
-        if (!custom) console.log(`  混战分 ${res.score} / 100（= 100×(${m.teams}−平均名次)/${m.teams - 1}；随机 ≈ 50；官方基线 example ≈ 42、demo-attack ≈ 52~58、demo-defense ≈ 49~57）`);
+        if (!custom) console.log(`  混战分 ${res.score} / 100（= 100×(${m.teams}−平均名次)/${m.teams - 1}；随机 ≈ 50；官方基线 example ≈ 40、demo-attack ≈ 54~59、demo-defense ≈ 49~54）`);
       } else {
         const r = res.results, list = Object.values(r), w = Math.max(12, ...list.map((o) => o.opp.length));
         for (const o of list) console.log(`  对手 ${o.opp.padEnd(w)} ${String(o.games).padStart(2)} 场：胜 ${o.wins}  平 ${o.draws}  负 ${o.losses}  异常 ${o.exceptionCount} 次  超时回合 ${o.timeouts}/${o.rounds}  击杀 ${o.kills}  命中率 ${pct(o.accuracy)}`);
@@ -107,7 +107,7 @@ try {
       if (verbose && res.teams >= 3) console.log('    逐场名次：' + res.melee.perGame.map((g) => `#${g.i + 1}[位${g.slot}] ${g.ranks.join('/')}`).join('  '));
       if (verbose && res.teams < 3) { for (const o of Object.values(res.results)) console.log(`    ${o.opp} 逐场：` + o.perGame.map((g) => `#${g.i + 1} ${g.score}${g.timeouts ? 'T' : ''}`).join('  ')); }
       if (res.exceptions) {
-        console.log(`${NO} 策略错误    ${errSummary(res.exceptions, res.exceptionCount)}——必须修复，分数不计`);
+        console.log(`${NO} 策略错误    ${errSummary(res.warnEvents, res.exceptionCount)}——必须修复，分数不计`);
         if (res.errorSamples.length) console.log('异常样例（最多 3 条）：\n  ' + res.errorSamples.join('\n  '));
         console.log(`结论：策略错误（异常或参数警告）。耗时 ${Math.round(res.elapsedMs / 1000)}s`);
         exitCode = 1;
@@ -123,7 +123,7 @@ try {
         if (l1pass) console.log(`${l2pass ? OK : NO} L2 良好    混战分 ≥ ${T_MELEE.l2}（明显强于 example/demo-attack）`);
         else console.log(`${SKIP} L2 良好    前置等级未通过，跳过`);
         const l3pass = l2pass && res.score >= T_MELEE.l3;
-        if (l2pass) console.log(`${l3pass ? OK : NO} L3 优秀    混战分 ≥ ${T_MELEE.l3}（超过所有官方策略 ≈ 42~58）`);
+        if (l2pass) console.log(`${l3pass ? OK : NO} L3 优秀    混战分 ≥ ${T_MELEE.l3}（超过所有官方策略 ≈ 40~59）`);
         else console.log(`${SKIP} L3 优秀    前置等级未通过，跳过`);
         console.log(`  混战分 ${res.score} / 100（1v1 分是另一个目标，两个都过「良好」才算真正的良好，见 STRATEGY_STANDARD.md）`);
       } else {

@@ -160,7 +160,7 @@ export class World {
     this._updateParticles(dt);
     if (this.state === 'countdown') {
       this.countdown -= dt;
-      if (this.countdown <= 0) { this.state = 'running'; this._emit({ type: 'battleStart' }); }
+      if (this.countdown <= 1e-9) { this.state = 'running'; this._emit({ type: 'battleStart' }); }   // 1e-9：避免 1.6 − 96/60 的浮点残差让倒计时多跑一步
       return;
     }
     this._updateWrecks(dt);
@@ -237,9 +237,10 @@ export class World {
       }
     }
     const aim = typeof cmd.aim === 'number' && Number.isFinite(cmd.aim) ? cmd.aim : null;
+    const num = (v) => { const n = +v; return Number.isFinite(n) ? n : 0; };   // 非有限数（含 ±Infinity）一律按 0，而不是被 clamp 成 ±1
     t.cmd = {
-      throttle: clamp(+cmd.throttle || 0, -1, 1),
-      turn: clamp(+cmd.turn || 0, -1, 1),
+      throttle: clamp(num(cmd.throttle), -1, 1),
+      turn: clamp(num(cmd.turn), -1, 1),
       aim,
       fire: !!cmd.fire,
       debug: cmd.debug || null,

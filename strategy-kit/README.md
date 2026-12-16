@@ -52,7 +52,7 @@ node strategy-kit/analyze.mjs .records/xxx.ndjson --team 0                      
 | `lib/eval.mjs` / `lib/args.mjs` | 脚本内部 | 评估实现（对局统计、分数、等级、按槽位登记策略）与命令行解析 |
 | `history/` | 自动生成 | `--log` 产生的历史记录（`<id>.jsonl`） |
 | `../.records/` | 自动生成 | `record.mjs` 产生的逐帧日志（固定在仓库根目录下，NDJSON，已 gitignore） |
-| `samples/kit-verify.js` | 参考 | 一个只读本开发包写出的 AI 策略（实测 1v1「良好」≈ 79、混战 ≈ 42），可作对手（`--vs kit-verify`）或对照；不在自动发现范围内 |
+| `samples/kit-verify.js` | 参考 | 一个只读本开发包写出的 AI 策略（实测 1v1「良好」≈ 76、混战 ≈ 41~53），可作对手（`--vs kit-verify`）或对照；不在自动发现范围内 |
 | `*.js`（你写的） | 作者 | 在这里随意试验；只有 `--install` 后才会进入游戏的 `strategies/` |
 
 ## 给 AI 的最小指令

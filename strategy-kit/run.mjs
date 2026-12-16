@@ -149,6 +149,6 @@ out(`  ${cand.id} decide 耗时：平均 ${dm.avgMs} ms，最大 ${dm.maxMs} ms�
 
 const totalErrors = perTeam.reduce((a, p) => a + p.warnEvents, 0);   // 任何战报错误（含 cmd/api 警告）都算失败
 if (json) {
-  console.log(JSON.stringify({ id: cand.id, name: cand.name, file: cand.source, vs: opp.id, teams, rounds, seed, mapSeeds, scores: match.scores, kills: match.kills, teams: perTeam, decideMs: dm, logs, errors, finished: match.phase === 'matchOver' }));
+  console.log(JSON.stringify({ id: cand.id, name: cand.name, file: cand.source, vs: opp.id, teams, rounds, seed, mapSeeds, scores: match.scores, kills: match.kills, perTeam, decideMs: dm, logs, errors, finished: match.phase === 'matchOver' }));
 }
 process.exit(totalErrors ? 1 : 0);

@@ -178,6 +178,9 @@ function paintIntent(dl, world, time) {
     // 炮塔指向线
     const bx = Math.cos(t.turret), by = Math.sin(t.turret);
     dl.line(t.x + bx * 0.6, t.y + by * 0.6, t.x + bx * 6, t.y + by * 6, 0.05, c(0.25));
+    // 车体朝向箭头（不依赖 debug 数据：策略没输出 cmd.debug 时也要画）
+    const hx = Math.cos(t.heading), hy = Math.sin(t.heading);
+    dl.push(t.x + hx * 1.0, t.y + hy * 1.0, 0.5, 0.3, t.heading, SHAPE.TRIANGLE, c(0.8));
     const dbg = t.cmd && t.cmd.debug;
     if (!dbg) continue;
     // 目标：菱形 + 旋转环
@@ -191,9 +194,6 @@ function paintIntent(dl, world, time) {
       dl.ring(dbg.moveTo.x, dbg.moveTo.y, 0.5, c(0.7));
       dl.circle(dbg.moveTo.x, dbg.moveTo.y, 0.16, c(0.9));
     }
-    // 车体朝向箭头
-    const hx = Math.cos(t.heading), hy = Math.sin(t.heading);
-    dl.push(t.x + hx * 1.0, t.y + hy * 1.0, 0.5, 0.3, t.heading, SHAPE.TRIANGLE, c(0.8));
   }
   // 阵亡标记
   for (const t of world.tanks) {

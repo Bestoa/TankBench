@@ -54,7 +54,7 @@ export function generateMap({ teams, rng, size }) {
   // 负方向的坐标取成正方向的镜像格（远端 = size−1−近端）。偶数尺寸的镜像轴在两格之间（(w−1)/2 = 15.5），
   // 两边各自 round(c ± rad) 会得到 4 与 28 这种相差 1 格、并非镜像对的点（4 的镜像是 27）——
   // 到圈心 (w/2, h/2) 的距离不等，纯耗血时一方必先死（实测 1v1 双方不动时队伍 0 必胜）。
-  const coord = (c, size, k) => { const near = Math.round(c - Math.abs(k) * rad); return k > 1e-9 ? (size - 1) - near : near; };   // |k|≈0 即在轴上
+  const coord = (c, size, k) => { const a = Math.abs(k) < 1e-9 ? 0 : Math.abs(k); const near = Math.round(c - a * rad); return k > 1e-9 ? (size - 1) - near : near; };   // |k|≈0 即在轴上（先把 cos/sin 的 1e-16 误差归零，否则 round(21.5 − 2e-15) 会掉成 21）
   for (let i = 0; i < teams; i++) {
     const a = -HALF_PI + (i * TAU) / teams;
     spawns.push({
@@ -70,12 +70,10 @@ export function generateMap({ teams, rng, size }) {
     }
   }
 
-  // 5. 清空出生点周围 5×5
+  // 5. 清空出生点周围 5×5——连同三处镜像格一起清。只清出生点那一侧会在轴外开出一片不对称的空地
+  //    （偶数尺寸的镜像轴在两格之间，出生点所在的格没有格点与之重合），四向对称就被破坏了
   for (const s of spawns) {
-    for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) {
-      const x = s.x + dx, y = s.y + dy;
-      if (x > 0 && y > 0 && x < w - 1 && y < h - 1) put(x, y, EMPTY);
-    }
+    for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) clearMirrored(cells, w, h, s.x + dx, s.y + dy);
   }
 
   // 6. 连通性：任何出生点若与中心不连通，就凿一条 L 形走廊到中心
@@ -103,11 +101,18 @@ function flood(cells, w, h, start) {
   return seen;
 }
 
+/** 清空一个格及其三处镜像格（只动内部格，不碰外框） */
+function clearMirrored(cells, w, h, x, y) {
+  for (const [mx, my] of [[x, y], [w - 1 - x, y], [x, h - 1 - y], [w - 1 - x, h - 1 - y]]) {
+    if (mx > 0 && my > 0 && mx < w - 1 && my < h - 1) cells[my * w + mx] = EMPTY;
+  }
+}
+
+/** 从 a 到 b 凿一条 L 形走廊（随机先横后纵或先纵后横），每一格连同镜像格一起清——否则只有被凿的那一方多出一条直达圈心的走廊 */
 function carve(cells, w, h, a, b, rng) {
-  const clear = (x, y) => { if (x > 0 && y > 0 && x < w - 1 && y < h - 1) cells[y * w + x] = EMPTY; };
   let x = a.x, y = a.y;
-  const stepX = () => { while (x !== b.x) { x += Math.sign(b.x - x); clear(x, y); } };
-  const stepY = () => { while (y !== b.y) { y += Math.sign(b.y - y); clear(x, y); } };
+  const stepX = () => { while (x !== b.x) { x += Math.sign(b.x - x); clearMirrored(cells, w, h, x, y); } };
+  const stepY = () => { while (y !== b.y) { y += Math.sign(b.y - y); clearMirrored(cells, w, h, x, y); } };
   if (rng.chance(0.5)) { stepX(); stepY(); } else { stepY(); stepX(); }
 }
 

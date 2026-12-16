@@ -68,7 +68,7 @@ export class Match {
       if (this.phase === 'roundOver' && this.roundTimer <= 0) {
         if (this.round >= this.settings.rounds) {
           this.phase = 'matchOver';
-          this._emit({ type: 'matchEnd', standings: this.standings, scores: this.scores.slice(), kills: this.kills.slice() });
+          this._emit({ type: 'matchEnd', standings: this.standings, scores: this.scores.slice(), kills: this.kills.slice(), t: this.world.battleTime });   // 带 t：HUD 战报按它记时间
         } else {
           this._nextRound();
           return;
