@@ -15,7 +15,8 @@ node strategy-kit/check.mjs mybot.js --seed other    # 换一组地图再测一�
 node strategy-kit/check.mjs mybot.js --install
 
 # AI 自我提升循环（见 TRAINING.md）：机器可读分数 + 历史 + 版本排名 + 参数扫描
-node strategy-kit/check.mjs mybot.js --json --seed dev --games 10 --log   # {"score": 63.0, "level": 2, "params": {...}, ...}
+node strategy-kit/check.mjs mybot.js --json --seed dev --games 10 --log   # {"score": 63.0, "level": 2, "params": {...}, ...}  1v1 分
+node strategy-kit/check.mjs mybot.js --teams 4 --seed dev --log             # 4 方混战分（候选 + 三个官方策略同场，轮换出生位；两个都过才算）
 node strategy-kit/sweep.mjs mybot.js --variants '{"近战":{"orbitDist":3},"远战":{"orbitDist":7},"基线":{}}' --games 10 --seed dev
                                                                         # 策略把旋钮放进 params 字段 → 不改源码并行扫参数，按 score 排名（规范 4.4 节）
 node strategy-kit/rank.mjs versions/mybot.v3.js versions/mybot.v4.js mybot.js   # 同种子下多版本排名
@@ -46,7 +47,7 @@ node strategy-kit/analyze.mjs .records/xxx.ndjson --team 0                      
 | `lib/eval.mjs` | 脚本内部 | 评估实现（对局统计、分数、等级） |
 | `history/` | 自动生成 | `--log` 产生的历史记录（`<id>.jsonl`） |
 | `../.records/` | 自动生成 | `record.mjs` 产生的逐帧日志（固定在仓库根目录下，NDJSON，已 gitignore） |
-| `samples/kit-verify.js` | 参考 | 一个只读本开发包写出的 AI 策略（实测「优秀」），可作对照；不在自动发现范围内 |
+| `samples/kit-verify.js` | 参考 | 一个只读本开发包写出的 AI 策略（官方对手修复后实测 1v1「良好」≈73、混战 ≈ 40），可作对照；不在自动发现范围内 |
 | `*.js`（你写的） | 作者 | 在这里随意试验；只有 `--install` 后才会进入游戏的 `strategies/` |
 
 ## 给 AI 的最小指令
@@ -60,7 +61,8 @@ node strategy-kit/analyze.mjs .records/xxx.ndjson --team 0                      
 > `node strategy-kit/sweep.mjs <id>.js --variants '{"名":{"参数":值},"基线":{}}' --seed dev` 并行扫描，Δ 小于噪声（10 场 ±9）不下结论；
 > `deaths` 偏高时再 `node strategy-kit/record.mjs <id>.js --vs <对手> --games 4 --seed dev` 录日志，
 > `node strategy-kit/analyze.mjs <打印出的日志路径> --team 0` 看每发命中的分类与阵亡前的打点，按 RECORDING.md 第 1 节的对照表改对应分支；
-> 直到 `node strategy-kit/check.mjs <id>.js` 的结论至少为「良好」，再用 `--seed other` 复核一次（两组地图都达标才算数）。
+> 再跑 `node strategy-kit/check.mjs <id>.js --teams 4` 看混战分（阈值 45 / 55 / 65，见 STRATEGY_STANDARD.md「混战标准」），
+> 1v1 与混战都至少「良好」才算达标，各用 `--seed other` 复核一次（两组地图都达标才算数）。
 > 所有命令从仓库根目录执行（在本目录内执行也可以）。
 
 ## 依赖关系

@@ -121,7 +121,7 @@ export interface Cmd {
   throttle?: number;
   /** -1~1，正=顺时针；缺省 0 */
   turn?: number;
-  /** 炮塔目标绝对角度（弧度）；null/缺省=不动；非有限数被忽略 */
+  /** 炮塔目标绝对角度（弧度）；null/缺省=不动；非有限数会被报告为错误（引擎按不动处理） */
   aim?: number | null;
   /** 为 true 且冷却为 0 时开火 */
   fire?: boolean;
@@ -176,7 +176,9 @@ export interface StrategyApi {
   findPath(sx: number, sy: number, tx: number, ty: number): Point[] | null;
 
   // 数学
+  /** 从 self 指向目标的方向角（弧度，世界坐标，x 向右 y 向下）。目标可写成 (x, y) 或任何带 x/y 的对象（如敌人、目标点） */
   angleTo(self: TankState, x: number, y: number): number;
+  angleTo(self: TankState, target: { x: number; y: number }): number;
   /** 从 from 转到 to 的最短有符号角，范围 (-π, π] */
   angleDiff(from: number, to: number): number;
   /** 射击提前量：应瞄准的绝对角 */

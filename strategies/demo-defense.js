@@ -6,7 +6,7 @@
 //   1. 躲即将命中的炮弹                                           api.dodge
 //   2. 瞄准：有敌人 → 预判、对齐且（距离 < 7 或目标基本静止）才开火
 //            否则朝上次目击 / 最新枪声 / 地图中心方向 ±0.6 弧度扫描
-//   3. 残局（aliveTeams ≤ 2）：放弃固守，主动出击                 api.roam({ breakWalls })
+//   3. 残局（开局 > 2 方且 aliveTeams ≤ 2）：放弃固守，主动出击   api.roam({ breakWalls })
 //   4. 残血且有敌人：去能挡住视线的掩体                           api.coverFrom
 //   5. 换阵地：残血；或敌人贴到 6 格内而自己血量不占优（守方不硬拼） api.defensiveSpot(exclude)
 //   6. 没阵地 → 用 api.defensiveSpot 选一个死角并进驻
@@ -20,7 +20,7 @@ export default {
   description: '进驻死角固守，炮塔封锁来袭方向；近身横向机动开火，残血换位/找掩体，残局出击。',
   create(api) {
     // 每回合重新建立的"记忆"
-    const mem = { spot: null, bad: new Set(), holdT: 0, mode: 'setup', lastSeen: null, lastSeenT: -1e9, jiggleT: 0, jiggleDir: 1 };
+    const mem = { spot: null, bad: new Set(), holdT: 0, mode: 'setup', lastSeen: null, lastSeenT: -1e9, jiggleT: 0, jiggleDir: 1, startTeams: null };
     const nearest = (arr) => arr.reduce((a, b) => (!a || b.dist < a.dist ? b : a), null);
     const latest = (arr) => arr.reduce((a, b) => (!a || b.t > a.t ? b : a), null);
     const key = (x, y) => `${Math.floor(x)},${Math.floor(y)}`;
@@ -28,6 +28,7 @@ export default {
     return {
       decide(obs) {
         const { self, dt } = obs;
+        if (mem.startTeams === null) mem.startTeams = obs.aliveTeams;   // 开局阵营数：残局 = 只剩 ≤ 2 方且开局不止 2 方
         const C = api.config;
 
         const en = nearest(obs.enemies);
@@ -53,8 +54,8 @@ export default {
           aim = base + Math.sin(obs.time * 0.9) * 0.6;        // 在来袭方向 ±0.6 弧度扫描
         }
 
-        // ── 3. 残局：主动出击 ─────────────────────────────────────
-        if (obs.aliveTeams <= 2) {
+        // ── 3. 残局：主动出击（开局不止 2 方、现在只剩 ≤ 2 方；1v1 从头就是单挑，按固守流程走）──
+        if (obs.aliveTeams <= 2 && mem.startTeams > 2) {
           const r = api.roam(self, obs, { memory: 12, breakWalls: true, minD: 4 });
           return { turn: r.turn, throttle: r.throttle, aim: r.aim ?? aim, fire: r.fire || fire,
             debug: { target: en ? { x: en.x, y: en.y } : undefined, moveTo: r.target,

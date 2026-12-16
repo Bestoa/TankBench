@@ -174,6 +174,16 @@ export class World {
   }
 
   // ---------------------------------------------------------------- 决策
+  /**
+   * 策略侧的"软错误"：cmd 或 api 参数含非有限数等。引擎按安全值继续跑，但把它作为 error 事件送进战报
+   * （每车每 3 秒最多一条），这样 check.mjs / run.mjs 会立刻看到，而不是被 NaN→0 静默吞掉。
+   */
+  _warn(tank, message) {
+    if (this.time - (tank.lastWarnT ?? -10) <= 3) return;
+    tank.lastWarnT = this.time;
+    this._emit({ type: 'error', team: tank.team, strategy: tank.strategy.id, message, stack: '' });
+  }
+
   _think(t, dt) {
     const obs = observe(this, t);
     t.obs = obs;
@@ -199,6 +209,15 @@ export class World {
       fire: !!cmd.fire,
       debug: cmd.debug || null,
     };
+    // 非有限数不被静默吞掉：报告出来（引擎已按 0 处理）。缺省字段（undefined）是合法的。
+    const bad = [];
+    if (cmd.throttle !== undefined && !Number.isFinite(+cmd.throttle)) bad.push(`throttle=${String(cmd.throttle)}`);
+    if (cmd.turn !== undefined && !Number.isFinite(+cmd.turn)) bad.push(`turn=${String(cmd.turn)}`);
+    if (cmd.aim != null && !(typeof cmd.aim === 'number' && Number.isFinite(cmd.aim))) bad.push(`aim=${String(cmd.aim)}`);
+    if (cmd.debug && typeof cmd.debug === 'object') {
+      for (const k of ['moveTo', 'target']) { const p = cmd.debug[k]; if (p != null && !(Number.isFinite(p.x) && Number.isFinite(p.y))) bad.push(`debug.${k}`); }
+    }
+    if (bad.length) this._warn(t, `cmd 含非有限数：${bad.join(', ')} —— 引擎按 0 处理，但这是 bug（常见：undefined 变量、除以 0、角度算错）`);
   }
 
   // ---------------------------------------------------------------- 运动

@@ -54,7 +54,7 @@
 | **生存** | 不被打中 | 躲弹（`api.dodge`）、不断移动、找掩体（`api.coverFrom`）、别贴墙卡住 |
 | **命中** | 打中对手 | 预判（`api.leadAngle`）+ 对齐再开火（`api.angleDiff`）+ 控制交战距离 |
 | **发现** | 找到对手 | 视野内直接看；看不见时用枪声方向（`obs.sounds`）与探索巡逻（`api.roam`） |
-| **残局** | 只剩两方时结束战斗 | `obs.aliveTeams <= 2` 时更激进地追击（`api.roam` 加大 `memory`、`breakWalls`） |
+| **残局** | 开局不止两方、现在只剩两方时结束战斗 | `obs.aliveTeams <= 2 && 开局阵营数 > 2` 时更激进地追击（`api.roam` 加大 `memory`、`breakWalls`）。注意 1v1 里 `aliveTeams` 恒为 2，**不是**残局——开局阵营数在第一次 `decide` 时记下 |
 
 ### 1.3 什么叫"合格"——有正式标准
 
@@ -68,7 +68,7 @@ node strategy-kit/check.mjs <你的文件>            # ✔/✘ 逐级给出：�
 - **良好**：明显强于基线（对示例 ≥ 55%）且对两个官方 Demo 各 ≥ 45%；
 - **优秀**：对官方三者各 ≥ 60%。
 
-官方三者的实测位置（各 40 场）：进攻 Demo 对示例约 50%，防守 Demo 约 40%，示例自身即为基线——它们互有胜负，**是起点不是终点**。详细指标与输出解读见 `STRATEGY_STANDARD.md`。
+官方三者的实测位置（标准 / holdout 种子各 40 场；`api.angleTo` 与残局条件修复后）：进攻 Demo 对示例 85% / 78%、对防守 72% / 70%，处在「可用」上沿；防守 Demo 对示例 50% / 52%（1v1 里它现在真的会固守）；示例自身即为基线——**是起点不是终点**。详细指标与输出解读见 `STRATEGY_STANDARD.md`。
 
 ## 2. 世界模型
 
@@ -184,7 +184,8 @@ export default {
 
 容错规则：
 - `decide` 抛异常 → 本步停车，战报记录一条"策略异常"；**累计 60 次后该坦克本回合不再决策**。
-- `throttle`/`turn` 越界被夹到 `[-1,1]`，`NaN` 当 0；`aim` 非有限数被忽略（炮塔不动）。
+- `throttle`/`turn` 越界被夹到 `[-1,1]`；缺省字段按 0 / false / null。
+- **`NaN` / `Infinity` 不会被静默吞掉**：引擎按 0 处理（`aim` 按不动），同时在战报记一条"cmd 含非有限数"的**错误**；`api.*` 收到非有限数参数、`api.rng` 区间写反 likewise。`check.mjs` / `run.mjs` 把它们算作必须修复的错误（分数 0）。每车每 3 秒最多记一条。常见来源：`undefined` 变量、除以 0、角度算错。
 - 返回 `undefined`/`null` 等价于 `{ throttle: 0, turn: 0, aim: null, fire: false }`。
 
 ### 4.4 可调参数 `params`（可选，强烈建议）
@@ -330,7 +331,7 @@ export interface Cmd {
   throttle?: number;
   /** -1~1，正=顺时针；缺省 0 */
   turn?: number;
-  /** 炮塔目标绝对角度（弧度）；null/缺省=不动；非有限数被忽略 */
+  /** 炮塔目标绝对角度（弧度）；null/缺省=不动；非有限数会被报告为错误（引擎按不动处理） */
   aim?: number | null;
   /** 为 true 且冷却为 0 时开火 */
   fire?: boolean;
@@ -385,7 +386,9 @@ export interface StrategyApi {
   findPath(sx: number, sy: number, tx: number, ty: number): Point[] | null;
 
   // 数学
+  /** 从 self 指向目标的方向角（弧度，世界坐标，x 向右 y 向下）。目标可写成 (x, y) 或任何带 x/y 的对象（如敌人、目标点） */
   angleTo(self: TankState, x: number, y: number): number;
+  angleTo(self: TankState, target: { x: number; y: number }): number;
   /** 从 from 转到 to 的最短有符号角，范围 (-π, π] */
   angleDiff(from: number, to: number): number;
   /** 射击提前量：应瞄准的绝对角 */
@@ -515,8 +518,8 @@ if (path) api.navigate(self, path[Math.min(3, path.length - 1)].x, path[3].y);
 
 ---
 
-#### `api.angleTo(self, x, y) → number`
-从我指向 `(x,y)` 的绝对角：`atan2(y - self.y, x - self.x)`。
+#### `api.angleTo(self, x, y) → number` / `api.angleTo(self, target) → number`
+从我指向目标的绝对角：`atan2(y - self.y, x - self.x)`。目标可以写成两个数 `angleTo(self, en.x, en.y)`，也可以直接传任何带 `x/y` 的对象：`angleTo(self, en)`、`angleTo(self, mem.lastSeen)`——两种写法等价。
 
 #### `api.angleDiff(from, to) → number`
 从 `from` 转到 `to` 的最短有符号角 `(-π, π]`。
@@ -648,7 +651,7 @@ return { turn: r.turn, throttle: r.throttle, aim: r.aim ?? self.heading, fire: !
 | 固守死角 | `api.defensiveSpot(self, 8, badSet)` → `navigate`；到达后 `turn` 朝向来敌方向、炮塔扫 |
 | 看不见敌人时找人 | `api.roam(self, obs, { memory, breakWalls })` |
 | 追击路上有砖墙 | `api.roam(..., { breakWalls: true })`，或自己 `raycast` 到砖就 `aim + fire` |
-| 残局主动出击 | `if (obs.aliveTeams <= 2)` → 放弃固守，`api.roam` 加大 `memory` |
+| 残局主动出击 | `if (obs.aliveTeams <= 2 && 开局阵营数 > 2)` → 放弃固守，`api.roam` 加大 `memory`（1v1 不算残局） |
 | 炮塔预置到枪声方向 | `obs.sounds.length ? latest(obs.sounds).angle : self.heading`（`obs.sounds` 只保留 2.5 秒，为空时必须回退；`angle` 是听到那一刻从我出发的角度，自己移动后会过时） |
 | 判断炮口是否被墙挡 | `api.raycast(self.x, self.y, self.turret, 0.8, 0).hit === 'wall'` |
 
@@ -667,7 +670,7 @@ return { turn: r.turn, throttle: r.throttle, aim: r.aim ?? self.heading, fire: !
 | 2 | `dist < 2.5` | 倒车拉开 | `steerTo(away, {dist})` |
 | 3 | 看不见敌人 | 追目击/循声/探索，砖墙挡路就轰开；炮塔朝上次目击或枪声 | `roam({breakWalls})`, `obs.sounds` |
 
-残局（`aliveTeams ≤ 2`）把 `memory` 从 10 提到 20 秒，追得更狠。
+残局（开局 > 2 方且 `aliveTeams ≤ 2`）把 `memory` 从 10 提到 20 秒，追得更狠；1v1 里恒用 10。
 
 ```js
 // ── strategies/demo-attack.js ──
@@ -688,7 +691,7 @@ export default {
   description: '主动追击：循声/破墙逼近，4 格内环绕缠斗，预判射击，优先躲弹。',
   create(api) {
     // 每回合重新建立的"记忆"
-    const mem = { side: api.rng.sign(), flipT: 2, lastSeen: null, lastSeenT: -1e9 };
+    const mem = { side: api.rng.sign(), flipT: 2, lastSeen: null, lastSeenT: -1e9, startTeams: null };
     const HALF_PI = Math.PI / 2;
     const nearest = (arr) => arr.reduce((a, b) => (!a || b.dist < a.dist ? b : a), null);
     const latest = (arr) => arr.reduce((a, b) => (!a || b.t > a.t ? b : a), null);
@@ -696,6 +699,7 @@ export default {
     return {
       decide(obs) {
         const { self, dt } = obs;
+        if (mem.startTeams === null) mem.startTeams = obs.aliveTeams;   // 开局阵营数：残局 = 只剩 ≤ 2 方且开局不止 2 方（1v1 从头就是单挑，不算残局）
 
         // ── 1. 躲弹 ───────────────────────────────────────────────
         const dodgeCmd = api.dodge(self, obs.bullets);
@@ -730,7 +734,7 @@ export default {
         }
 
         // ── 3. 看不见敌人：搜索（残局时记忆更久、追得更狠）──────────
-        const memory = obs.aliveTeams <= 2 ? 20 : 10;
+        const memory = obs.aliveTeams <= 2 && mem.startTeams > 2 ? 20 : 10;
         const r = api.roam(self, obs, { memory, breakWalls: true, minD: 4 });
 
         let aim;
@@ -758,7 +762,7 @@ export default {
 | --- | --- | --- | --- |
 | 1 | 有炮弹将命中 | 侧闪 | `dodge` |
 | 2 | 瞄准 | 有敌人：预判、误差 < 0.08 才开火；否则朝上次目击/枪声/中心 ±0.6 弧度扫描 | `leadAngle`, `angleDiff` |
-| 3 | `aliveTeams ≤ 2` | 放弃固守，主动出击 | `roam({breakWalls})` |
+| 3 | 开局 > 2 方且 `aliveTeams ≤ 2` | 放弃固守，主动出击 | `roam({breakWalls})` |
 | 4 | 血量 < 40% 且看得见敌人 | 去能挡住敌人视线的掩体 | `coverFrom`, `navigate` |
 | 5 | 血量 < 40% 且看不见敌人 | 换阵地 | `defensiveSpot(exclude)` |
 | 6 | 没有阵地 / 未到阵地 | 选死角并进驻；走不到（`navigate` 超时）则拉黑该格 | `defensiveSpot`, `navigate({timeout:8})` |
@@ -774,7 +778,7 @@ export default {
 //   1. 躲即将命中的炮弹                                           api.dodge
 //   2. 瞄准：有敌人 → 预判、对齐且（距离 < 7 或目标基本静止）才开火
 //            否则朝上次目击 / 最新枪声 / 地图中心方向 ±0.6 弧度扫描
-//   3. 残局（aliveTeams ≤ 2）：放弃固守，主动出击                 api.roam({ breakWalls })
+//   3. 残局（开局 > 2 方且 aliveTeams ≤ 2）：放弃固守，主动出击   api.roam({ breakWalls })
 //   4. 残血且有敌人：去能挡住视线的掩体                           api.coverFrom
 //   5. 换阵地：残血；或敌人贴到 6 格内而自己血量不占优（守方不硬拼） api.defensiveSpot(exclude)
 //   6. 没阵地 → 用 api.defensiveSpot 选一个死角并进驻
@@ -788,7 +792,7 @@ export default {
   description: '进驻死角固守，炮塔封锁来袭方向；近身横向机动开火，残血换位/找掩体，残局出击。',
   create(api) {
     // 每回合重新建立的"记忆"
-    const mem = { spot: null, bad: new Set(), holdT: 0, mode: 'setup', lastSeen: null, lastSeenT: -1e9, jiggleT: 0, jiggleDir: 1 };
+    const mem = { spot: null, bad: new Set(), holdT: 0, mode: 'setup', lastSeen: null, lastSeenT: -1e9, jiggleT: 0, jiggleDir: 1, startTeams: null };
     const nearest = (arr) => arr.reduce((a, b) => (!a || b.dist < a.dist ? b : a), null);
     const latest = (arr) => arr.reduce((a, b) => (!a || b.t > a.t ? b : a), null);
     const key = (x, y) => `${Math.floor(x)},${Math.floor(y)}`;
@@ -796,6 +800,7 @@ export default {
     return {
       decide(obs) {
         const { self, dt } = obs;
+        if (mem.startTeams === null) mem.startTeams = obs.aliveTeams;   // 开局阵营数：残局 = 只剩 ≤ 2 方且开局不止 2 方
         const C = api.config;
 
         const en = nearest(obs.enemies);
@@ -821,8 +826,8 @@ export default {
           aim = base + Math.sin(obs.time * 0.9) * 0.6;        // 在来袭方向 ±0.6 弧度扫描
         }
 
-        // ── 3. 残局：主动出击 ─────────────────────────────────────
-        if (obs.aliveTeams <= 2) {
+        // ── 3. 残局：主动出击（开局不止 2 方、现在只剩 ≤ 2 方；1v1 从头就是单挑，按固守流程走）──
+        if (obs.aliveTeams <= 2 && mem.startTeams > 2) {
           const r = api.roam(self, obs, { memory: 12, breakWalls: true, minD: 4 });
           return { turn: r.turn, throttle: r.throttle, aim: r.aim ?? aim, fire: r.fire || fire,
             debug: { target: en ? { x: en.x, y: en.y } : undefined, moveTo: r.target,

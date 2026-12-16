@@ -12,7 +12,7 @@
 //   --max-log N     每队最多打印多少条 log（默认 300；连续相同的消息合并为 ×n）
 //   --no-map        不打印 ASCII 地图（# 钢  x 砖  . 空  数字 = 该队出生点）
 //   --json          机器可读（结果、日志、异常、耗时）
-// 退出码：0 正常；1 策略有异常；2 无法加载
+// 退出码：0 正常；1 战报有错误（抛异常 / cmd 或 api 参数含非有限数 / rng 区间写反）；2 无法加载
 import { Match } from '../src/engine/match.js';
 import { CONFIG } from '../src/engine/config.js';
 import { STEP, loadStrategySpec, resolveStrategyPath, timed, timingSummary, firstUserFrame } from './lib/eval.mjs';
@@ -70,7 +70,7 @@ function asciiMap(world) {
   return rows.join('\n');
 }
 
-const perTeam = Array.from({ length: teams }, () => ({ shots: 0, hits: 0, kills: 0, deaths: 0, wallHits: 0, errors: 0 }));
+const perTeam = Array.from({ length: teams }, () => ({ shots: 0, hits: 0, kills: 0, deaths: 0, wallHits: 0, errors: 0, warnEvents: 0 }));
 const mapSeeds = [];
 match.onEvent = (ev) => {
   switch (ev.type) {
@@ -93,6 +93,7 @@ match.onEvent = (ev) => {
       break;
     }
     case 'error': {
+      perTeam[ev.team].warnEvents++;                                    // 战报错误条数（抛异常 + cmd/api 警告）
       if (!showTeam(ev.team)) return;
       const where = firstUserFrame(ev.stack);
       const st = errState.get(ev.team);
@@ -130,10 +131,10 @@ if (suppressed) out(`  （另有 ${suppressed} 条 log 因超出 --max-log ${max
 
 const dm = timingSummary(cand.stat);
 out(`\n结果：比分 ${match.scores.join(' : ')}  击杀 ${match.kills.join(' : ')}`);
-perTeam.forEach((p, i) => out(`  ${names[i]}：发射 ${p.shots} 命中 ${p.hits}${p.shots ? `（${Math.round((p.hits / p.shots) * 100)}%）` : ''}  撞墙 ${p.wallHits}  击杀 ${p.kills}  阵亡 ${p.deaths}  异常 ${p.errors}`));
+perTeam.forEach((p, i) => out(`  ${names[i]}：发射 ${p.shots} 命中 ${p.hits}${p.shots ? `（${Math.round((p.hits / p.shots) * 100)}%）` : ''}  撞墙 ${p.wallHits}  击杀 ${p.kills}  阵亡 ${p.deaths}  错误 ${p.warnEvents} 条（抛异常 ${p.errors} 次）`));
 out(`  ${cand.id} decide 耗时：平均 ${dm.avgMs} ms，最大 ${dm.maxMs} ms（${dm.calls} 次调用）${dm.maxMs > 2 ? '  ⚠ 单次超过 2 ms，页面里会拖慢帧率' : ''}`);
 
-const totalErrors = perTeam.reduce((a, p) => a + p.errors, 0);
+const totalErrors = perTeam.reduce((a, p) => a + p.warnEvents, 0);   // 任何战报错误（含 cmd/api 警告）都算失败
 if (json) {
   console.log(JSON.stringify({ id: cand.id, name: cand.name, file: cand.source, vs: opp.id, teams, rounds, seed, mapSeeds, scores: match.scores, kills: match.kills, teams: perTeam, decideMs: dm, logs, errors, finished: match.phase === 'matchOver' }));
 }

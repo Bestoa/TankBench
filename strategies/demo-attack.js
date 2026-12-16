@@ -15,7 +15,7 @@ export default {
   description: '主动追击：循声/破墙逼近，4 格内环绕缠斗，预判射击，优先躲弹。',
   create(api) {
     // 每回合重新建立的"记忆"
-    const mem = { side: api.rng.sign(), flipT: 2, lastSeen: null, lastSeenT: -1e9 };
+    const mem = { side: api.rng.sign(), flipT: 2, lastSeen: null, lastSeenT: -1e9, startTeams: null };
     const HALF_PI = Math.PI / 2;
     const nearest = (arr) => arr.reduce((a, b) => (!a || b.dist < a.dist ? b : a), null);
     const latest = (arr) => arr.reduce((a, b) => (!a || b.t > a.t ? b : a), null);
@@ -23,6 +23,7 @@ export default {
     return {
       decide(obs) {
         const { self, dt } = obs;
+        if (mem.startTeams === null) mem.startTeams = obs.aliveTeams;   // 开局阵营数：残局 = 只剩 ≤ 2 方且开局不止 2 方（1v1 从头就是单挑，不算残局）
 
         // ── 1. 躲弹 ───────────────────────────────────────────────
         const dodgeCmd = api.dodge(self, obs.bullets);
@@ -57,7 +58,7 @@ export default {
         }
 
         // ── 3. 看不见敌人：搜索（残局时记忆更久、追得更狠）──────────
-        const memory = obs.aliveTeams <= 2 ? 20 : 10;
+        const memory = obs.aliveTeams <= 2 && mem.startTeams > 2 ? 20 : 10;
         const r = api.roam(self, obs, { memory, breakWalls: true, minD: 4 });
 
         let aim;

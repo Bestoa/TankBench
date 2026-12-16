@@ -34,6 +34,32 @@ const STEER_OFFSETS = [0, 0.3, -0.3, 0.6, -0.6, 0.95, -0.95, 1.35, -1.35, 1.8, -
  */
 export function createStrategyApi(world, tank) {
   const rng = new Rng(`${world.seed}#${world.round}#ai${tank.team}`);
+  // 参数守卫：策略传来非有限数（NaN/Infinity）时，不让它悄悄传播成"直线倒车"之类的怪行为——
+  // 报告一条 error 事件（每车每 3 秒最多一条，check.mjs / run.mjs 可见），并返回安全默认值。
+  const finite = (name, args, names) => {
+    for (let i = 0; i < args.length; i++) {
+      const v = args[i];
+      if (typeof v === 'number' && !Number.isFinite(v)) {
+        world._warn(tank, `api.${name} 收到非有限数：${names[i]}=${v} —— 检查传参（undefined 变量 / 除以 0 / 角度算错）`);
+        return false;
+      }
+    }
+    return true;
+  };
+  // rng：区间写反或非有限数也要报，而不是返回垃圾
+  const rawFloat = rng.float.bind(rng), rawInt = rng.int.bind(rng), rawPick = rng.pick.bind(rng), rawChance = rng.chance.bind(rng);
+  rng.float = (a = 0, b = 1) => {
+    if (!finite('rng.float', [a, b], ['a', 'b'])) return 0;
+    if (a > b) { world._warn(tank, `api.rng.float(a, b) 需满足 a ≤ b，收到 a=${a}, b=${b}`); return a; }
+    return rawFloat(a, b);
+  };
+  rng.int = (a, b) => {
+    if (!finite('rng.int', [a, b], ['a', 'b'])) return 0;
+    if (a > b) { world._warn(tank, `api.rng.int(a, b) 需满足 a ≤ b，收到 a=${a}, b=${b}`); return a; }
+    return rawInt(a, b);
+  };
+  rng.pick = (arr) => (Array.isArray(arr) && arr.length ? rawPick(arr) : (world._warn(tank, `api.rng.pick(arr) 需要非空数组，收到 ${Array.isArray(arr) ? '空数组' : typeof arr}`), undefined));
+  rng.chance = (p) => (Number.isFinite(p) ? rawChance(p) : (world._warn(tank, `api.rng.chance(p) 需要 0~1 的数，收到 ${p}`), false));
   // 内部记忆
   const mem = { lastSeen: null, heard: null, visits: null };
   const st = { reverseT: 0, lastA: null, reversing: false, blockedT: 0 };
@@ -43,10 +69,10 @@ export function createStrategyApi(world, tank) {
   };
 
   // ------------------------------------------------------------ 基础查询
-  const wallAt = (x, y) => world.cellAt(x, y);
-  const hasLineOfSight = (x0, y0, x1, y1) => world.los(x0, y0, x1, y1);
-  const raycast = (x, y, angle, maxDist, halfWidth = 0.3) => world.raycast(x, y, angle, maxDist, halfWidth);
-  const findPath = (sx, sy, tx, ty) => world.path(sx, sy, tx, ty);
+  const wallAt = (x, y) => (finite('wallAt', [x, y], ['x', 'y']) ? world.cellAt(x, y) : 2);                 // 非有限坐标按"墙"处理
+  const hasLineOfSight = (x0, y0, x1, y1) => (finite('hasLineOfSight', [x0, y0, x1, y1], ['x0', 'y0', 'x1', 'y1']) ? world.los(x0, y0, x1, y1) : false);
+  const raycast = (x, y, angle, maxDist, halfWidth = 0.3) => (finite('raycast', [x, y, angle, maxDist, halfWidth], ['x', 'y', 'angle', 'maxDist', 'halfWidth']) ? world.raycast(x, y, angle, maxDist, halfWidth) : { dist: 0, hit: 'wall', type: 2 });
+  const findPath = (sx, sy, tx, ty) => (finite('findPath', [sx, sy, tx, ty], ['sx', 'sy', 'tx', 'ty']) ? world.path(sx, sy, tx, ty) : null);
 
   /** 直线走廊（中心线 + 两侧 half 偏移）是否全通 */
   const corridorClear = (x0, y0, x1, y1, half) => {
@@ -60,6 +86,7 @@ export function createStrategyApi(world, tank) {
 
   // ------------------------------------------------------------ 射击/躲避
   const leadAngle = (sx, sy, tx, ty, tvx, tvy) => {
+    if (!finite('leadAngle', [sx, sy, tx, ty, tvx, tvy], ['sx', 'sy', 'tx', 'ty', 'tvx', 'tvy'])) return NaN;
     let px = tx, py = ty;
     for (let i = 0; i < 4; i++) {
       const t = Math.hypot(px - sx, py - sy) / CONFIG.bullet.speed;
@@ -70,9 +97,10 @@ export function createStrategyApi(world, tank) {
   };
 
   const threats = (self, bullets, radius = 0.85, horizon = 0.7) => {
+    if (!finite('threats', [radius, horizon], ['radius', 'horizon'])) { radius = 0.85; horizon = 0.7; }
     const out = [];
     for (const b of bullets) {
-      if (!b || typeof b.vx !== 'number') continue;
+      if (!b || typeof b.vx !== 'number' || !Number.isFinite(b.x) || !Number.isFinite(b.y) || !Number.isFinite(b.vx) || !Number.isFinite(b.vy)) continue;
       const rx = self.x - b.x, ry = self.y - b.y;
       const v2 = b.vx * b.vx + b.vy * b.vy;
       if (v2 < 1e-6) continue;
@@ -91,6 +119,7 @@ export function createStrategyApi(world, tank) {
 
   // ------------------------------------------------------------ 转向
   const steerTo = (self, desired, throttle = 1, opts = {}) => {
+    if (!finite('steerTo', [desired, throttle, opts.dist], ['desired', 'throttle', 'opts.dist']) || typeof desired !== 'number') return { turn: 0, throttle: 0 };   // 目标角算坏了：停车并报告
     st.reverseT = Math.max(0, st.reverseT - 1 / 60);
     // 上一帧在倒车却仍被挡住（身后也是墙）→ 倒车无效：原地转向到更空的一侧
     if (st.reversing && self.blocked > 0.5 && self.speed < -0.3 && throttle > 0) {
@@ -133,6 +162,7 @@ export function createStrategyApi(world, tank) {
   };
 
   const dodge = (self, bullets, opts = {}) => {
+    finite('dodge', [opts.radius, opts.horizon], ['opts.radius', 'opts.horizon']);
     const th = threats(self, bullets, opts.radius ?? 0.9, opts.horizon ?? 0.75);
     if (!th.length) return null;
     let a = th[0].fleeAngle;
@@ -145,6 +175,7 @@ export function createStrategyApi(world, tank) {
 
   /** @returns {{turn:number, throttle:number, arrived:boolean, target:object|null}} */
   const navigate = (self, x, y, opts = {}) => {
+    if (!finite('navigate', [x, y, opts.arrive, opts.timeout], ['x', 'y', 'opts.arrive', 'opts.timeout'])) { stopNavigate(); return { turn: 0, throttle: 0, arrived: true, target: null }; }
     nav.arrive = opts.arrive ?? 0.55;
     nav.timeout = opts.timeout ?? 10;
     if (!nav.goal || dist(nav.goal.x, nav.goal.y, x, y) > 0.6 || opts.reset) {
@@ -332,8 +363,12 @@ export function createStrategyApi(world, tank) {
     // 查询
     wallAt, hasLineOfSight, raycast, findPath,
     // 数学
-    angleTo: (self, x, y) => Math.atan2(y - self.y, x - self.x),
-    angleDiff: angDiff,
+    // 两种写法都行：angleTo(self, x, y) 或 angleTo(self, point)（point 为任何带 x/y 的对象，如敌人、目标点）
+    angleTo: (self, x, y) => {
+      if (x !== null && typeof x === 'object') return finite('angleTo', [x.x, x.y], ['target.x', 'target.y']) ? Math.atan2(x.y - self.y, x.x - self.x) : NaN;
+      return finite('angleTo', [x, y], ['x', 'y']) ? Math.atan2(y - self.y, x - self.x) : NaN;
+    },
+    angleDiff: (from, to) => (finite('angleDiff', [from, to], ['from', 'to']) ? angDiff(from, to) : 0),
     // 射击/躲避
     leadAngle, threats, dodge,
     // 转向/导航

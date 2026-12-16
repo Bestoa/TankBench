@@ -141,7 +141,7 @@ node strategy-kit/analyze.mjs .records/xxx.ndjson --team 0                      
 | `wallHit` | `team owner bid x y cx cy cell broke` | 炮弹撞墙；`cx,cy` 格坐标，`cell` 1 砖 2 钢，`broke` 是否击破 |
 | `wallBreak` | `x y`（格坐标） | 砖被击破 |
 | `kill` | `killerTeam killerName killerStrategy victimTeam victimName victimStrategy x y` | 坦克阵亡；`x,y` 阵亡位置 |
-| `error` | `team strategy message` | 策略抛异常（引擎每 3 秒最多记 1 条；真实次数看帧里的 `er`） |
+| `error` | `team strategy message stack` | 策略抛异常（有 `stack`）或 cmd / api 参数含非有限数的警告（`stack` 为空）。引擎每车每 3 秒最多记 1 条；抛异常的真实次数看帧里的 `er` |
 | `log` | `team message` | 策略调用 `api.log()` |
 | `roundEnd` | `winner reason round scores[]` | 回合结束；`winner` 为 `null` 表示平局 |
 | `matchStart` / `matchEnd` | `standings scores kills` | 一场开始 / 结束 |
