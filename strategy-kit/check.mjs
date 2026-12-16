@@ -91,7 +91,7 @@ try {
         const m = res.melee, n = m.rounds;
         console.log(`  混战 ${m.teams} 方（本策略 + ${m.lineup.slice(1).join(' + ')}），${games} 场×${m.rounds / games} 回合，轮换出生位`);
         console.log(`  夺冠 ${m.wins}/${n}  平 ${m.draws}  前二 ${m.top2}/${n} (${pct(m.top2Rate)})  平均名次 ${m.avgRank}  存活 ${pct(m.survivalRate)}  击杀/阵亡 ${m.kills}/${m.deaths}  命中率 ${pct(m.accuracy)}  超时回合 ${m.timeouts}/${n}`);
-        console.log(`  混战分 ${res.score} / 100（= 100×(${m.teams}−平均名次)/${m.teams - 1}；随机 ≈ 50；官方基线 example ≈ 40、demo-attack ≈ 48、demo-defense ≈ 67）`);
+        console.log(`  混战分 ${res.score} / 100（= 100×(${m.teams}−平均名次)/${m.teams - 1}；随机 ≈ 50；官方基线 example ≈ 45~49、demo-attack ≈ 47~59、demo-defense ≈ 50~59）`);
       } else {
         const r = res.results, ex = r.example, at = r['demo-attack'], df = r['demo-defense'];
         for (const o of Object.values(r)) console.log(`  对手 ${o.opp.padEnd(12)} ${String(o.games).padStart(2)} 场：胜 ${o.wins}  平 ${o.draws}  负 ${o.losses}  异常 ${o.exceptionCount} 次  超时回合 ${o.timeouts}/${o.rounds}  击杀 ${o.kills}  命中率 ${pct(o.accuracy)}`);
@@ -112,7 +112,7 @@ try {
         if (l1pass) console.log(`${l2pass ? OK : NO} L2 良好    混战分 ≥ ${T_MELEE.l2}（明显强于 example/demo-attack）`);
         else console.log(`${SKIP} L2 良好    前置等级未通过，跳过`);
         const l3pass = l2pass && res.score >= T_MELEE.l3;
-        if (l2pass) console.log(`${l3pass ? OK : NO} L3 优秀    混战分 ≥ ${T_MELEE.l3}（追平 demo-defense ≈ 67）`);
+        if (l2pass) console.log(`${l3pass ? OK : NO} L3 优秀    混战分 ≥ ${T_MELEE.l3}（超过所有官方策略 ≈ 45~59）`);
         else console.log(`${SKIP} L3 优秀    前置等级未通过，跳过`);
         console.log(`  混战分 ${res.score} / 100（1v1 分是另一个目标，两个都过「良好」才算真正的良好，见 STRATEGY_STANDARD.md）`);
       } else {

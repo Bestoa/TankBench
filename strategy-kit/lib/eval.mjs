@@ -5,6 +5,7 @@ import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadStrategySpec } from '../../tools/lib/strategies.mjs';
 import { Match } from '../../src/engine/match.js';
+import { CONFIG } from '../../src/engine/config.js';
 
 export const KIT_DIR = dirname(dirname(fileURLToPath(import.meta.url)));   // strategy-kit/lib → strategy-kit
 const now = () => performance.now();
@@ -54,7 +55,7 @@ export const LEVELS = { usable: 1, good: 2, excellent: 3 };
 export const T = { l1ex: 0.35, l2ex: 0.55, l2demo: 0.45, l3: 0.6 };
 // 4 方混战（--teams 4）：候选 + 三个官方策略同场，候选轮换出生位。
 // score = 100 × (teams − 平均名次) / (teams − 1)：名次 1 → 100，随机（平均 2.5）→ 50，垫底 → 0。
-// 阈值由官方策略互打的基线定（修复 api.angleTo 之后）：example ≈ 40、demo-attack ≈ 48、demo-defense ≈ 67（见 STRATEGY_STANDARD.md「混战标准」）
+// 阈值由官方策略互打的基线定（修复 api.angleTo 之后）：example ≈ 45~49、demo-attack ≈ 47~59、demo-defense ≈ 50~59（见 STRATEGY_STANDARD.md「混战标准」）
 export const MELEE_LINEUP = ['example', 'demo-attack', 'demo-defense'];
 export const T_MELEE = { l1: 45, l2: 55, l3: 65, timeoutRate: 0.5 };
 
@@ -112,7 +113,8 @@ export async function runMatchup(cand0, oppId, { games = 20, rounds = 3, seed = 
     };
     match.start();
     let steps = 0;
-    while (match.phase !== 'matchOver' && steps++ < 40000) match.step(STEP);
+    const maxSteps = Math.round((CONFIG.round.timeLimit + CONFIG.round.countdown + 3.2 + 4) * rounds * 60) + 600;
+    while (match.phase !== 'matchOver' && steps++ < maxSteps) match.step(STEP);
     const mine = match.scores[0], theirs = Math.max(...match.scores.slice(1));
     if (mine > theirs) s.wins++; else if (mine === theirs) s.draws++; else s.losses++;
     if (verbose) s.perGame.push({ i, seed: `${seed}-${oppId}-${i}`, score: `${mine}:${theirs}`, timeouts: match.history.filter((h) => h.reason === 'timeout').length });
@@ -177,7 +179,8 @@ export async function runMelee(cand0, { teams = 4, opponents = MELEE_LINEUP, gam
     };
     match.start();
     let steps = 0;
-    while (match.phase !== 'matchOver' && steps++ < 40000) match.step(STEP);
+    const maxSteps = Math.round((CONFIG.round.timeLimit + CONFIG.round.countdown + 3.2 + 4) * rounds * 60) + 600;
+    while (match.phase !== 'matchOver' && steps++ < maxSteps) match.step(STEP);
     if (verbose) s.perGame.push({ i, seed: `${seed}-melee-${i}`, slot, ranks: gameRanks, score: match.scores[slot], standings: match.standings.map((x) => `${x.team}:${x.score}`).join(' ') });
     gameRanks = [];
   }
@@ -268,7 +271,8 @@ export async function duel(a, b, { games = 20, seed = 'duel' } = {}) {
     match.onEvent = (ev) => { if (ev.type === 'error') { if (ev.team === 0) s.exceptionsA++; else s.exceptionsB++; } };
     match.start();
     let steps = 0;
-    while (match.phase !== 'matchOver' && steps++ < 40000) match.step(STEP);
+    const maxSteps = Math.round((CONFIG.round.timeLimit + CONFIG.round.countdown + 3.2 + 4) * rounds * 60) + 600;
+    while (match.phase !== 'matchOver' && steps++ < maxSteps) match.step(STEP);
     const sa = match.scores[0], sb = match.scores[1];
     if (sa > sb) s.winsA++; else if (sa < sb) s.winsB++; else s.draws++;
   }

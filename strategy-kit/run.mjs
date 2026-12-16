@@ -70,7 +70,16 @@ function asciiMap(world) {
   return rows.join('\n');
 }
 
-const perTeam = Array.from({ length: teams }, () => ({ shots: 0, hits: 0, kills: 0, deaths: 0, wallHits: 0, errors: 0, warnEvents: 0 }));
+const perTeam = Array.from({ length: teams }, () => ({ shots: 0, hits: 0, kills: 0, deaths: 0, wallHits: 0, errors: 0, warnEvents: 0, spinSecs: 0, spinN: 0 }));
+// "打转"检测：|turn| ≥ 0.8 且 |v| < 0.6 持续 ≥ 2 秒（正常的原地转身 ≤ 1.2 秒）
+const spinCur = new Array(teams).fill(0);
+function trackSpin(world) {
+  for (const t of world.tanks) {
+    const spinning = t.alive && t.cmd && Math.abs(t.cmd.turn) >= 0.8 && Math.abs(t.speed) < 0.6;
+    if (spinning) spinCur[t.team] += 6 / 60;
+    else { if (spinCur[t.team] >= 2) { perTeam[t.team].spinSecs += spinCur[t.team]; perTeam[t.team].spinN++; } spinCur[t.team] = 0; }
+  }
+}
 const mapSeeds = [];
 match.onEvent = (ev) => {
   switch (ev.type) {
@@ -125,13 +134,14 @@ out(`队伍：${ids.map((id, i) => `${names[i]} ${id}`).join(' | ')}   （只显
 match.start();
 let steps = 0;
 const maxSteps = Math.round((CONFIG.round.timeLimit + CONFIG.round.countdown + 3.2 + 4) * rounds * 60) + 600;
-while (match.phase !== 'matchOver' && steps < maxSteps) { match.step(STEP); steps++; }
+while (match.phase !== 'matchOver' && steps < maxSteps) { match.step(STEP); steps++; if (steps % 6 === 0) trackSpin(match.world); }
+for (let i = 0; i < teams; i++) if (spinCur[i] >= 2) { perTeam[i].spinSecs += spinCur[i]; perTeam[i].spinN++; }
 if (match.phase !== 'matchOver') out('（比赛未在步数上限内结束）');
 if (suppressed) out(`  （另有 ${suppressed} 条 log 因超出 --max-log ${maxLog} 未显示）`);
 
 const dm = timingSummary(cand.stat);
 out(`\n结果：比分 ${match.scores.join(' : ')}  击杀 ${match.kills.join(' : ')}`);
-perTeam.forEach((p, i) => out(`  ${names[i]}：发射 ${p.shots} 命中 ${p.hits}${p.shots ? `（${Math.round((p.hits / p.shots) * 100)}%）` : ''}  撞墙 ${p.wallHits}  击杀 ${p.kills}  阵亡 ${p.deaths}  错误 ${p.warnEvents} 条（抛异常 ${p.errors} 次）`));
+perTeam.forEach((p, i) => out(`  ${names[i]}：发射 ${p.shots} 命中 ${p.hits}${p.shots ? `（${Math.round((p.hits / p.shots) * 100)}%）` : ''}  撞墙 ${p.wallHits}  击杀 ${p.kills}  阵亡 ${p.deaths}  错误 ${p.warnEvents} 条（抛异常 ${p.errors} 次）  打转 ${p.spinSecs.toFixed(1)}s/${p.spinN} 段${p.spinSecs >= 2 ? '  ⚠ 原地打转：检查 navigate/roam 目标是否每帧在换、是否可达' : ''}`));
 out(`  ${cand.id} decide 耗时：平均 ${dm.avgMs} ms，最大 ${dm.maxMs} ms（${dm.calls} 次调用）${dm.maxMs > 2 ? '  ⚠ 单次超过 2 ms，页面里会拖慢帧率' : ''}`);
 
 const totalErrors = perTeam.reduce((a, p) => a + p.warnEvents, 0);   // 任何战报错误（含 cmd/api 警告）都算失败

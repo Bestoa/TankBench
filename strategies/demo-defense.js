@@ -39,9 +39,13 @@ export default {
         const dodgeCmd = api.dodge(self, obs.bullets);
         if (dodgeCmd) return { ...dodgeCmd, aim: self.turret, fire: false, debug: { label: '躲避' } };
 
+        // ── 1b. 锁圈：圈外立刻回圈 ─────────────────────────────────
+        const zm = api.zoneAvoid(self, obs);
+        if (zm && self.inZone === false) return { ...zm, aim: self.turret, fire: false, debug: { moveTo: zm.target, label: zm.label } };
+
         // ── 2. 瞄准 ───────────────────────────────────────────────
         let aim, fire = false;
-        if (en) {
+        if (en && api.inZone(en.x, en.y, 1)) {                           // 圈外的敌人不追、不瞄（它要么进来要么被锁圈淘汰）
           aim = api.leadAngle(self.x, self.y, en.x, en.y, en.vx, en.vy);
           // 对齐阈值随距离收紧：远处 0.08 弧度的偏差会蹭到射口边上的墙
           const aligned = Math.abs(api.angleDiff(self.turret, aim)) < Math.min(0.08, 0.45 / en.dist);
@@ -52,6 +56,12 @@ export default {
             : obs.sounds.length ? latest(obs.sounds).angle
             : api.angleTo(self, obs.arena.w / 2, obs.arena.h / 2);
           aim = base + Math.sin(obs.time * 0.9) * 0.6;        // 在来袭方向 ±0.6 弧度扫描
+        }
+
+        // ── 2b. 锁圈靠边 / 快收缩：先挪进圈；原阵地若在下一步圈外就放弃它 ──
+        if (zm) {
+          if (mem.spot && !api.inZone(mem.spot.x, mem.spot.y, 2.5)) { mem.bad.add(key(mem.spot.x, mem.spot.y)); mem.spot = null; mem.mode = 'relocate'; }
+          return { ...zm, aim, fire, debug: { target: en ? { x: en.x, y: en.y } : undefined, moveTo: zm.target, label: zm.label } };
         }
 
         // ── 3. 残局：主动出击（开局不止 2 方、现在只剩 ≤ 2 方；1v1 从头就是单挑，按固守流程走）──

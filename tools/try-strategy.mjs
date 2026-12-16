@@ -11,6 +11,7 @@
 //   --vs <x>      对手：策略文件路径，或 strategies/ 里的文件名/id（demo-attack / demo-defense / example）
 // 退出码：策略有异常或文件不合规 → 1
 import { Match } from '../src/engine/match.js';
+import { CONFIG } from '../src/engine/config.js';
 import { loadStrategySpec } from './lib/strategies.mjs';
 
 const args = process.argv.slice(2);
@@ -45,7 +46,7 @@ try {
     };
     match.start();
     let steps = 0;
-    const maxSteps = Math.round((90 + 2 + 4) * rounds * 60) + 600;
+    const maxSteps = Math.round((CONFIG.round.timeLimit + CONFIG.round.countdown + 3.2 + 4) * rounds * 60) + 600;
     while (match.phase !== 'matchOver' && steps < maxSteps) { match.step(1 / 60); steps++; }
     const candWin = match.scores[0] > Math.max(...match.scores.slice(1));
     const draw = match.scores[0] === Math.max(...match.scores.slice(1));

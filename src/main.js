@@ -17,6 +17,7 @@ const state = {
   intent: true,
   labels: true,
   particles: true,
+  zone: true,
   fps: 0,
 };
 const desiredIds = new Array(8).fill(null); // URL 参数指定的初始选择
@@ -27,6 +28,7 @@ if (qs.has('teams')) state.teams = Math.min(8, Math.max(2, Number(qs.get('teams'
 if (qs.has('rounds')) state.rounds = Number(qs.get('rounds')) || 5;
 if (qs.has('speed')) state.speed = Number(qs.get('speed')) || 1;
 if (qs.has('seed')) state.seedText = qs.get('seed');
+if (qs.has('zone')) state.zone = !/^(0|false|off)$/i.test(qs.get('zone'));
 if (qs.has('strategies')) qs.get('strategies').split(',').forEach((id, i) => { desiredIds[i] = id; });
 
 let hud = null;
@@ -158,6 +160,7 @@ async function boot() {
   hud.setRounds(state.rounds);
   if (state.seedText) hud.$('seed').value = state.seedText;
   hud.setGpuInfo('正在加载策略…');
+  document.getElementById('ck-zone').checked = state.zone;
 
   const loaded = await loadStrategies();
   applyStrategies(loaded.list, loaded.errors);
@@ -206,6 +209,7 @@ async function boot() {
       insetT += dt;
       if (insetT > 0.5) { insetT = 0; measureInset(); }
       const iw = idleWorld();
+      iw.zone = { x: iw.w / 2, y: iw.h / 2, r: Math.hypot(iw.w, iw.h) / 2, nextR: 0, nextT: null, ramping: false, active: false };
       const view = active.computeView(iw.w, iw.h, inset);
       active.render(iw, view, { intent: false, particles: false, time: now / 1000 });
       requestAnimationFrame(frame);
@@ -221,6 +225,7 @@ async function boot() {
     if (insetT > 0.5) { insetT = 0; measureInset(); }
     const view = active.computeView(world.w, world.h, inset);
     active.render(world, view, { intent: state.intent, particles: state.particles, time: now / 1000 });
+    if (world.zoneEnabled !== state.zone) world.zoneEnabled = state.zone;
     hud.update(match, view, state);
     requestAnimationFrame(frame);
   }
@@ -247,6 +252,7 @@ window.addEventListener('keydown', (e) => {
     case 'KeyI': state.intent = !state.intent; document.getElementById('ck-intent').checked = state.intent; break;
     case 'KeyL': state.labels = !state.labels; document.getElementById('ck-labels').checked = state.labels; break;
     case 'KeyP': state.particles = !state.particles; document.getElementById('ck-particles').checked = state.particles; break;
+    case 'KeyZ': state.zone = !state.zone; document.getElementById('ck-zone').checked = state.zone; match.world && (match.world.zoneEnabled = state.zone); break;
     default: break;
   }
 });

@@ -82,7 +82,7 @@ node strategy-kit/analyze.mjs .records/xxx.ndjson --team 0                      
 | `hz` / `every` | 采样频率 / 每几步记一帧（60 Hz 模拟） |
 | `obs` | `full` / `summary` / `none`，决定 `frame.tanks[].obs` 的内容 |
 | `teams` / `rounds` / `games` / `seed` | 对局设置；第 g 场的实际种子是 `${seed}-${g}` |
-| `config` | 引擎参数整份快照：`tank`（radius 0.4、maxSpeed 3.4、accel 10、turnRate 2.8、fireCooldown 0.8、damage 22…）、`bullet`（speed 14、life 1.6）、`sensor`（range 13、noise 0.12）、`round`、`map` |
+| `config` | 引擎参数整份快照：`tank`（radius 0.4、maxSpeed 3.4、accel 10、turnRate 2.8、fireCooldown 0.8、damage 22…）、`bullet`（speed 14、life 1.6）、`sensor`（range 13、noise 0.12）、`round`（timeLimit 180）、`map`、`zone`（锁圈 hold/stepEvery/ramp/steps/minR/dps；半径是时间的确定函数，不逐帧记录） |
 | `strategies[]` | `{role: candidate\|opponent, id, name, file, params}`；`params` 是本局实际用的参数表（策略模块的 `params` 字段，见规范 4.4 节），复现时照抄 |
 
 ### `round` — 每回合开始一条
@@ -140,10 +140,10 @@ node strategy-kit/analyze.mjs .records/xxx.ndjson --team 0                      
 | `hit` | `team id byTeam byId bid x y damage hp` | 炮弹命中坦克；`team/id` 是**受害者**，`hp` 是打完后的血量 |
 | `wallHit` | `team owner bid x y cx cy cell broke` | 炮弹撞墙；`cx,cy` 格坐标，`cell` 1 砖 2 钢，`broke` 是否击破 |
 | `wallBreak` | `x y`（格坐标） | 砖被击破 |
-| `kill` | `killerTeam killerName killerStrategy victimTeam victimName victimStrategy x y` | 坦克阵亡；`x,y` 阵亡位置 |
+| `kill` | `cause killerTeam killerName killerStrategy victimTeam victimName victimStrategy x y` | 坦克阵亡；`x,y` 阵亡位置；`cause: 'zone'` 表示锁圈圈外耗血致死（此时 `killerTeam` 为 null） |
 | `error` | `team strategy message stack` | 策略抛异常（有 `stack`）或 cmd / api 参数含非有限数的警告（`stack` 为空）。引擎每车每 3 秒最多记 1 条；抛异常的真实次数看帧里的 `er` |
 | `log` | `team message` | 策略调用 `api.log()` |
-| `roundEnd` | `winner reason round scores[]` | 回合结束；`winner` 为 `null` 表示平局 |
+| `roundEnd` | `winner reason round scores[]`；超时时另有 `judged[]`（各方判定值 = 血量比 × 参与度系数）与 `hits[]`（本回合各方命中坦克次数） | 回合结束；`winner` 为 `null` 表示平局 |
 | `matchStart` / `matchEnd` | `standings scores kills` | 一场开始 / 结束 |
 
 ### `game` — 每场一条

@@ -29,9 +29,13 @@ export default {
         const dodgeCmd = api.dodge(self, obs.bullets);
         if (dodgeCmd) return { ...dodgeCmd, aim: self.turret, fire: false, debug: { label: '躲避' } };
 
-        // ── 2. 看得见敌人：缠斗 ───────────────────────────────────
+        // ── 1b. 锁圈：圈外立刻回圈（圈外每秒掉血）；靠边且快收缩时边打边进圈 ──
+        const zm = api.zoneAvoid(self, obs);
+        if (zm && self.inZone === false) return { ...zm, aim: self.turret, fire: false, debug: { moveTo: zm.target, label: zm.label } };
+
+        // ── 2. 看得见敌人：缠斗（敌人在圈外就不追出去，让锁圈收拾它）──────
         const en = nearest(obs.enemies);
-        if (en) {
+        if (en && api.inZone(en.x, en.y, 1)) {
           mem.lastSeen = { x: en.x, y: en.y };
           mem.lastSeenT = obs.time;
           const aim = api.leadAngle(self.x, self.y, en.x, en.y, en.vx, en.vy);
@@ -41,6 +45,7 @@ export default {
           mem.flipT -= dt;
           if (mem.flipT <= 0) { mem.side *= -1; mem.flipT = api.rng.float(1.5, 3); }
 
+          if (zm) return { ...zm, aim, fire, debug: { target: { x: en.x, y: en.y }, moveTo: zm.target, label: zm.label } };   // 靠边且快收缩：边打边进圈
           let move, label;
           if (en.dist > 6) {
             move = api.navigate(self, en.x, en.y, { arrive: 4 });           // 逼近到 4 格

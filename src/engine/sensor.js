@@ -51,6 +51,7 @@ export function observe(world, tank) {
     x: tank.x, y: tank.y, heading: tank.heading, turret: tank.turret,
     speed: tank.speed, vx: tank.vx, vy: tank.vy,
     blocked: tank.blocked, // 上一帧被墙阻挡的程度 0~1（>0.5 基本就是顶着墙）
+    inZone: tank.inZone !== false, // 是否在锁圈内（圈外每秒掉 zone.dps 血）
     hp: tank.hp, maxHp: CONFIG.tank.maxHp, cooldown: tank.cooldown,
   };
 
@@ -64,6 +65,8 @@ export function observe(world, tank) {
     aliveTeams: aliveTeams.size, // 仍存活的阵营数（含自己），可用于"残局"判断
     walls: world.cells,             // 只读！行主序 Uint8Array，索引 y*w+x；0 空 1 砖 2 钢
     wallAt: tank.api.wallAt,        // (x, y) → 0/1/2（接受浮点坐标）
+    zone: world.zone ? { x: world.zone.x, y: world.zone.y, r: Math.round(world.zone.r * 100) / 100, ramping: world.zone.ramping, nextT: world.zone.nextT, nextR: Math.round(world.zone.nextR * 100) / 100,
+      hold: world.zone.hold, stepEvery: world.zone.stepEvery, steps: world.zone.steps, minR: world.zone.minR, dps: world.zone.dps, active: world.zone.active } : null,
     enemies, allies, bullets, sounds,
     lastHit: tank.lastHit ? { ...tank.lastHit } : null,
   };

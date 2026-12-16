@@ -17,7 +17,7 @@
 6. [行为配方：目标 → API](#6-行为配方目标--api)
 7. [Demo A：进攻型「突袭者」](#7-demo-a进攻型突袭者)
 8. [Demo B：防守型「守望者」](#8-demo-b防守型守望者)
-9. [最小示例（基线）](#9-最小示例基线)
+9. [中性示例（基线）](#9-中性示例基线)
 10. [加载与验证](#10-加载与验证)
 11. [检查清单与常见坑](#11-检查清单与常见坑)
 12. [常量表](#12-常量表)
@@ -43,7 +43,8 @@
 ### 1.1 你要赢什么
 
 - 一场比赛 = N 回合（默认 5）。每回合在一张新的随机对称地图上重新开始，所有坦克满血。
-- **回合胜利**：场上只剩你一方存活 → 你胜。90 秒内未分胜负 → 比较各方**存活坦克的剩余血量比例**（Σhp / ΣmaxHp），高者胜，完全相同则平局。回合胜者 +1 分。
+- **回合胜利**：场上只剩你一方存活 → 你胜。180 秒内未分胜负 → 比较各方**存活坦克的剩余血量比例**（Σhp / ΣmaxHp）× **参与度系数**，高者胜，完全相同则平局。参与度系数看本回合命中坦克的次数：0 次 ×0.6、1 次 ×0.8、≥ 2 次 ×1——**躲满 90 秒保血量赢不了**，想靠超时判胜至少得打中两发。回合胜者 +1 分。
+- **锁圈**：以场地中心为圆心。开局 40 秒内是全场大小，之后**每 10 秒收一步**（在 3 秒内平滑收完），共 12 步收到半径 5 格（160 秒时收完，最后 20 秒是最小圈）。**圈外每秒掉 6 血**，掉到 0 算被锁圈淘汰（不记功于任何队伍）。`obs.zone` 给当前半径 `r`、正在/下一步的 `nextT`/`nextR`；`self.inZone` 告诉你是否在圈外掉血。**用 `api.zoneAvoid` 一行搞定规避**：圈外立刻回圈、靠边且快收缩时提前挪进去；`api.roam` / `defensiveSpot` / `coverFrom` 已自动避开圈外。页面「锁圈」开关 / URL `?zone=0` 可关闭（kit 工具默认开启，标准测试含锁圈）。
 - **比赛胜利**：总分最高者夺冠（并列则并列）。
 - 所以一个策略的目标函数是：**多赢回合** = (a) 消灭对手；(b) 消灭不了时，自己剩的血比对手多。
 
@@ -118,12 +119,14 @@ node strategy-kit/check.mjs <你的文件>            # ✔/✘ 逐级给出：�
 | 枪声 | 24 格内 | 只有方向 `angle`、开火时距离 `dist`、时刻 `t`；保留 2.5 秒 |
 | 自己 | 全部 | 含 `blocked`、`cooldown`、`hp` |
 | 存活阵营数 | 全局 | `aliveTeams` |
+| 锁圈 | 全局 | `zone: { x, y, r, ramping, nextT, nextR, hold, stepEvery, steps, minR, dps, active }`，`r` 当前半径、`nextR` 正在/下一步收完后的半径 |
+| 自己是否在圈内 | 全局 | `self.inZone`（false = 圈外掉血中） |
 
 视线 = 从我的中心到目标中心的线段不穿过任何非空格（采样步长 0.2）。
 
 ### 2.6 回合流程
 
-倒计时 1.6 s → 战斗（≤ 90 s）→ 结算 → 3.2 秒后下一回合（新建地图、重新 `create`）。
+倒计时 1.6 s → 战斗（≤ 180 s，锁圈从 40 s 起每 10 s 收一步，160 s 收到半径 5 格）→ 结算 → 3.2 秒后下一回合（新建地图、重新 `create`）。
 
 ---
 
@@ -263,6 +266,12 @@ export interface Obs {
   sounds: SoundInfo[];
   /** 上次被击中的信息 */
   lastHit: { byTeam: number; time: number; angle: number } | null;
+  /**
+   * 锁圈（圆心 = 场地中心）。hold 秒内保持全场大小，之后每 stepEvery 秒收一步（ramping=true 表示正在收），
+   * 共 steps 步收到 minR；nextT/nextR = 正在收的或下一步的开始时刻与收完后的半径（收完为 null/minR）。圈外每秒掉 dps 血。
+   * active=false 表示本局未启用
+   */
+  zone: { x: number; y: number; r: number; ramping: boolean; nextT: number | null; nextR: number; hold: number; stepEvery: number; steps: number; minR: number; dps: number; active: boolean } | null;
 }
 
 export interface TankState {
@@ -281,6 +290,8 @@ export interface TankState {
   vy: number;
   /** 上一帧被墙阻挡的程度 0~1（>0.5 基本就是顶着墙） */
   blocked: number;
+  /** 是否在锁圈内（false = 圈外，每秒掉 config.zone.dps 血） */
+  inZone: boolean;
   hp: number;
   maxHp: number;
   /** 剩余开火冷却秒数，0 = 可开火 */
@@ -342,7 +353,14 @@ export interface Cmd {
 // ------------------------------------------------------------------ api 返回类型
 export interface Point { x: number; y: number; }
 export interface MoveCmd { turn: number; throttle: number; }
-export interface NavCmd extends MoveCmd { arrived: boolean; target: Point | null; }
+export interface NavCmd extends MoveCmd {
+  arrived: boolean;
+  /** 超时或无路可走导致的"到达"：目标没真正抵达（走不通）。调用方可据此拉黑该目标 */
+  timedOut?: boolean;
+  /** 目标不可达（没有路且不能直线走到）——立刻返回 arrived，不会对着墙磨到超时 */
+  unreachable?: boolean;
+  target: Point | null;
+}
 export interface RoamCmd extends NavCmd { aim?: number; fire?: boolean; label?: string; }
 export interface Threat { bullet: BulletInfo; t: number; miss: number; fleeAngle: number; }
 export interface RaycastResult { dist: number; hit: 'wall' | 'none'; type: 0 | 1 | 2; }
@@ -366,6 +384,7 @@ export interface Config {
   bulletSpeed: number; bulletLife: number;
   sensorRange: number; sensorNoise: number; soundRange: number;
   roundTimeLimit: number;
+  zone: { hold: number; stepEvery: number; ramp: number; steps: number; minR: number; dps: number };
 }
 
 export interface StrategyApi {
@@ -401,6 +420,14 @@ export interface StrategyApi {
   // 转向与导航
   steerTo(self: TankState, angle: number, throttle?: number, opts?: { dist?: number; lookahead?: number }): MoveCmd;
   navigate(self: TankState, x: number, y: number, opts?: { arrive?: number; timeout?: number; reset?: boolean }): NavCmd;
+  /**
+   * 锁圈规避（每帧与 navigate/roam 只能调一个）。圈外 → 立即回圈（label '进圈'）；
+   * 圈内但靠边、下一步会出圈（lead 秒内）或正在收缩 → 提前挪进圈（label '靠圈内'）。安全时返回 null。
+   * 目标点会缓存到锁圈再收一步；落进被砖墙围死的口袋时自动换可达点（每 0.5 秒最多 3 次寻路）。
+   */
+  zoneAvoid(self: TankState, obs: Obs, opts?: { margin?: number; lead?: number }): NavCmd | null;
+  /** (x, y) 是否在锁圈安全半径内（默认留 margin 格余量，按下一步收缩后的半径算）；锁圈未启用时恒为 true */
+  inZone(x: number, y: number, margin?: number): boolean;
   stopNavigate(): void;
 
   // 选点
@@ -413,6 +440,10 @@ export interface StrategyApi {
   roam(self: TankState, obs: Obs, opts?: {
     memory?: number; minD?: number; maxD?: number; listen?: boolean;
     breakWalls?: boolean; throttle?: number; timeout?: number;
+    /** 循声迟滞：当前声源至少追这么多秒才换新声源（默认 1.5） */
+    heardHold?: number;
+    /** 巡逻点到达半径（默认 0.9） */
+    arrive?: number;
   }): RoamCmd;
 }
 ```
@@ -559,15 +590,17 @@ if (d) return { ...d, aim: self.turret, fire: false, debug: { label: '躲避' } 
 
 #### `api.steerTo(self, angle, throttle = 1, { dist, lookahead = 2.4 } = {}) → MoveCmd`
 **缺口跟随转向器**。在 `angle` 周围采样 12 个候选朝向（0, ±0.3, ±0.6, ±0.95, ±1.35, ±1.8, π 弧度），用厚射线（半宽 0.38）评估每个朝向的通行净空，选"净空 − 偏离×0.3 + 迟滞"最大者，然后：
-- 大角度（> 74°）先原地转（`throttle ≤ 0.15`）；
+- 大角度（> 126°）先原地转（`throttle = 0`，车体转 180° 只要 1.1 秒）；74°~126° 边转边蠕行（`throttle ≤ 0.15`）；
 - 净空小则减速，净空 < 0.45 格则倒车；
-- `self.blocked > 0.5` 时进入 0.3 秒持续倒车并朝空侧打满方向；
-- `opts.dist`：**你此刻想去的那个点**（调用 `steerTo` 想抵达的位置）到自己的距离。用来判断"目标点就在身后（与 `angle` 夹角 > 143°）且 `dist < 1.8`"这种情况——此时直接倒车逼近，比原地掉头更快。不传则视为无穷远（永远不掉头成倒车）。
+- `self.blocked > 0.5`（顶着墙）且还需转向 → 原地转，不往墙上蹭；
+- `opts.dist`：**你此刻想去的那个点**到自己的距离。离目标越近越减速（`throttle ≤ (dist − 0.3) / 2.2`），否则满速时转弯半径 ≈ 1.2 格，目标就在 1~2 格内会永远绕着它转圈；
+- 候选朝向有"承诺"：上一帧选的方向只要还空着（净空 > 1 格）且与当前目标方向相差 < 75°，就继续用，不会因为子格级位移在两个同样空旷的方向间逐帧切换（那会原地打转）。
+- **不再"倒车逼近身后目标"**：倒车与前进会逐帧切换导致前后抽动，改成原地转身。撞墙脱困由 `navigate` 的卡死倒车负责。接倒车逼近，比原地掉头更快。不传则视为无穷远（永远不掉头成倒车）。
 ```js
 // 环绕敌人：车体朝向垂直于敌人方向
 const orbit = api.angleTo(self, en) + side * Math.PI / 2;
 const m = api.steerTo(self, orbit, 0.9);
-// 背向敌人拉开；敌人在身后不远时自动倒车
+// 背向敌人拉开；目标在身后时先原地转身再走
 const back = api.steerTo(self, api.angleTo(en, self), 1, { dist: en.dist });
 ```
 注意：它**不寻路**，只看前方 2.4 格；要绕过远处障碍请用 `navigate`。
@@ -576,10 +609,10 @@ const back = api.steerTo(self, api.angleTo(en, self), 1, { dist: en.dist });
 
 #### `api.navigate(self, x, y, { arrive = 0.55, timeout = 10, reset = false } = {}) → NavCmd`
 **A* 导航**。想去某点就**每步调用**它并直接使用返回值。
-- 目标点变化 > 0.6 格则自动切换目标并重新规划；`reset: true` 强制重规划。
-- 若目标直视可达（带宽 0.38 的走廊畅通）→ 直行；否则沿寻路路点走，约每 1~1.5 秒重规划一次，被挡住时立即重规划。
-- 卡死检测（`blocked` 持续 > 1 s）→ 自动倒车 0.7 秒。
-- 返回 `{ turn, throttle, arrived, target }`。`arrived === true` 的三种情况：进入 `arrive` 半径；超过 `timeout` 秒仍没到（走不通）；当前没有目标。**`arrived` 时 `throttle` 为 0，目标被清空**——你必须换一个新目标。`target` 是当前路点或 `null`。
+- 目标点变化 > 0.6 格则自动切换目标并重新规划；`reset: true` 强制重规划。落进墙里的目标会先被吸附到最近的空格中心。
+- 若目标直视可达（带宽 0.38 的走廊畅通）→ 直行；否则沿寻路路点走，约每 1~1.5 秒重规划一次，被挡住时立即重规划。拐角不切内角：去下一个路点的走廊通了才切换路点。
+- 卡死检测（顶着墙、或原地不动持续 > 1 s）→ 自动倒车 0.7 秒并朝空的一侧打方向。
+- 返回 `{ turn, throttle, arrived, timedOut, unreachable, target }`。`arrived === true` 的四种情况：进入 `arrive` 半径；超过 `timeout` 秒仍没到（`timedOut: true`，`target` 为没走到的目标）；目标不可达（`unreachable: true`，立刻返回，不会对着墙磨到超时）；当前没有目标。**`arrived` 时 `throttle` 为 0，目标被清空**——你必须换一个新目标。`target` 是当前路点或 `null`。
 ```js
 const m = api.navigate(self, en.x, en.y, { arrive: 4 });   // 逼近到 4 格就停
 return { turn: m.turn, throttle: m.throttle, aim, fire: aligned, debug: { moveTo: m.target } };
@@ -627,7 +660,10 @@ const p = api.evadePoint(self, api.angleTo(en, self), 7);
 2. 否则，若 `obs.sounds` 里还有枪声（它只保留**最近 2.5 秒**的开火）→ 去估算的开火点（以听到那一刻自己的位置推算一次），`label = '循声搜索'`；
 3. 否则 `pickRoamPoint` 探索，`label = '搜索'`。
 
-`opts`：`memory`(8)、`minD`(5)/`maxD`(16)、`listen`(true)、`breakWalls`(false)、`throttle`(不填=1)、`timeout`(10)。
+`opts`：`memory`(8)、`minD`(5)/`maxD`(16)、`listen`(true)、`breakWalls`(false)、`throttle`(不填=1)、`timeout`(10)、`heardHold`(1.5)、`arrive`(0.9)。
+- 循声有迟滞：当前声源至少追 `heardHold` 秒才换新声源（除非新枪声 < 4 格或近了一半以上）——多方混战里枪声此起彼伏，每来一声就改目标会让车原地打转。声源估算点落进墙里会吸附到最近空格，走不到的声源直接放弃。
+- 巡逻点到达半径 `arrive` 为 0.9 格（"去看看这一片"，不是精确坐标）；`navigate` 超时走不到的巡逻点 20 秒内不再选，选点时优先可达（最多 3 次寻路）。
+- 锁圈：圈外时 `roam` 直接返回 `api.zoneAvoid` 的 `进圈` 指令；巡逻点、循声/追击目标都在下一步的安全圈内才有效（圈外的目标让锁圈去解决）。
 - `breakWalls: true`：追击时若 3.2 格内有砖墙直挡 → 返回 `aim`（指向砖墙）与 `fire: true`，`label = '破墙'`。
 - `throttle`：乘在返回的 `throttle` 上（如 0.7 慢速巡逻）。
 返回 `{ turn, throttle, arrived, target, aim?, fire?, label }`；`arrived` 表示刚到达并已自动换下一个巡逻点（**通常直接使用返回值即可，不必处理**）。
@@ -644,10 +680,12 @@ return { turn: r.turn, throttle: r.throttle, aim: r.aim ?? self.heading, fire: !
 | --- | --- |
 | 打中移动中的敌人 | `aim = api.leadAngle(...)`；`\|api.angleDiff(self.turret, aim)\| < 0.1` 时 `fire: true` |
 | 逼近到 D 格就停 | `api.navigate(self, en.x, en.y, { arrive: D })` |
-| 保持远距离 | `en.dist < D` 时 `api.navigate(self, …evadePoint(away))` 或 `api.steerTo(self, api.angleTo(en, self), 1, { dist: en.dist })` |
+| 保持远距离 | `en.dist < D` 时 `api.navigate(self, …evadePoint(away))` 或 `api.steerTo(self, api.angleTo(en, self), 1, { dist: en.dist })`（目标在身后时先原地转身） |
 | 绕着敌人转 | `api.steerTo(self, api.angleTo(self, en) ± π/2, 0.9)`，每 1.5~3 秒随机换边 |
 | 躲炮弹 | `const d = api.dodge(self, obs.bullets); if (d) return {...d, ...}` |
 | 找掩体 | `api.coverFrom(self, en.x, en.y, 7)` → `navigate` |
+| 躲锁圈 | `const zm = api.zoneAvoid(self, obs); if (zm && self.inZone === false) return {...zm, ...}`（圈外最优先；靠边快收缩时边打边进圈） |
+| 判断某点是否安全 | `api.inZone(x, y, 2)`（按下一步收缩后的半径算） |
 | 固守死角 | `api.defensiveSpot(self, 8, badSet)` → `navigate`；到达后 `turn` 朝向来敌方向、炮塔扫 |
 | 看不见敌人时找人 | `api.roam(self, obs, { memory, breakWalls })` |
 | 追击路上有砖墙 | `api.roam(..., { breakWalls: true })`，或自己 `raycast` 到砖就 `aim + fire` |
@@ -705,9 +743,13 @@ export default {
         const dodgeCmd = api.dodge(self, obs.bullets);
         if (dodgeCmd) return { ...dodgeCmd, aim: self.turret, fire: false, debug: { label: '躲避' } };
 
-        // ── 2. 看得见敌人：缠斗 ───────────────────────────────────
+        // ── 1b. 锁圈：圈外立刻回圈（圈外每秒掉血）；靠边且快收缩时边打边进圈 ──
+        const zm = api.zoneAvoid(self, obs);
+        if (zm && self.inZone === false) return { ...zm, aim: self.turret, fire: false, debug: { moveTo: zm.target, label: zm.label } };
+
+        // ── 2. 看得见敌人：缠斗（敌人在圈外就不追出去，让锁圈收拾它）──────
         const en = nearest(obs.enemies);
-        if (en) {
+        if (en && api.inZone(en.x, en.y, 1)) {
           mem.lastSeen = { x: en.x, y: en.y };
           mem.lastSeenT = obs.time;
           const aim = api.leadAngle(self.x, self.y, en.x, en.y, en.vx, en.vy);
@@ -717,6 +759,7 @@ export default {
           mem.flipT -= dt;
           if (mem.flipT <= 0) { mem.side *= -1; mem.flipT = api.rng.float(1.5, 3); }
 
+          if (zm) return { ...zm, aim, fire, debug: { target: { x: en.x, y: en.y }, moveTo: zm.target, label: zm.label } };   // 靠边且快收缩：边打边进圈
           let move, label;
           if (en.dist > 6) {
             move = api.navigate(self, en.x, en.y, { arrive: 4 });           // 逼近到 4 格
@@ -811,9 +854,13 @@ export default {
         const dodgeCmd = api.dodge(self, obs.bullets);
         if (dodgeCmd) return { ...dodgeCmd, aim: self.turret, fire: false, debug: { label: '躲避' } };
 
+        // ── 1b. 锁圈：圈外立刻回圈 ─────────────────────────────────
+        const zm = api.zoneAvoid(self, obs);
+        if (zm && self.inZone === false) return { ...zm, aim: self.turret, fire: false, debug: { moveTo: zm.target, label: zm.label } };
+
         // ── 2. 瞄准 ───────────────────────────────────────────────
         let aim, fire = false;
-        if (en) {
+        if (en && api.inZone(en.x, en.y, 1)) {                           // 圈外的敌人不追、不瞄（它要么进来要么被锁圈淘汰）
           aim = api.leadAngle(self.x, self.y, en.x, en.y, en.vx, en.vy);
           // 对齐阈值随距离收紧：远处 0.08 弧度的偏差会蹭到射口边上的墙
           const aligned = Math.abs(api.angleDiff(self.turret, aim)) < Math.min(0.08, 0.45 / en.dist);
@@ -824,6 +871,12 @@ export default {
             : obs.sounds.length ? latest(obs.sounds).angle
             : api.angleTo(self, obs.arena.w / 2, obs.arena.h / 2);
           aim = base + Math.sin(obs.time * 0.9) * 0.6;        // 在来袭方向 ±0.6 弧度扫描
+        }
+
+        // ── 2b. 锁圈靠边 / 快收缩：先挪进圈；原阵地若在下一步圈外就放弃它 ──
+        if (zm) {
+          if (mem.spot && !api.inZone(mem.spot.x, mem.spot.y, 2.5)) { mem.bad.add(key(mem.spot.x, mem.spot.y)); mem.spot = null; mem.mode = 'relocate'; }
+          return { ...zm, aim, fire, debug: { target: en ? { x: en.x, y: en.y } : undefined, moveTo: zm.target, label: zm.label } };
         }
 
         // ── 3. 残局：主动出击（开局不止 2 方、现在只剩 ≤ 2 方；1v1 从头就是单挑，按固守流程走）──
@@ -897,18 +950,18 @@ export default {
 
 ---
 
-## 9. 最小示例（基线）
+## 9. 中性示例（基线）
 
-这是官方的"示例机器人"（`strategies/example.js`），也是 `try-strategy` 默认对手。它只做三件事：躲弹、对可见敌人预判开火并逼近到 4 格、看不见时巡逻。
+这是官方的"中性示例"（`strategies/example.js`，规范的最小实现），标准测试的基线对手。它只做三件事：躲弹、对可见敌人预判开火并逼近到 4 格站桩输出、看不见时巡逻。别小看它：车体停下时命中率很稳，锁圈把人赶拢后它常常能拉一个垫背——在默认阵容里处于中游。
 
 ```js
 // ── strategies/example.js ──
-// 示例机器人 —— 与 strategy-kit/STRATEGY_SPEC.md 第 9 节的示例完全相同（由 tools/build-spec.mjs 同步）。
+// 中性示例 —— 与 strategy-kit/STRATEGY_SPEC.md 第 9 节的示例完全相同（由 tools/build-spec.mjs 同步）。
 // 零 import：只使用 decide(obs) 收到的 obs 和 create(api) 收到的 api。
 export default {
   id: 'example',
-  name: '示例机器人',
-  description: '规范附带的最小示例：先躲炮弹，再预判开火并逼近，没目标时巡逻搜索。',
+  name: '中性示例',
+  description: '规范的最小实现，也是标准测试的基线：先躲炮弹，看见敌人就预判开火并逼近到 4 格站桩输出，没目标时巡逻搜索。',
   create(api) {
     // 这里是你的"记忆"：每回合开始时重新创建
     const mem = { lastEnemy: null };
@@ -922,12 +975,17 @@ export default {
           return { ...dodgeCmd, aim: self.turret, fire: false, debug: { label: '躲避' } };
         }
 
+        // 1b) 锁圈外：先回圈（圈外每秒掉血，比追敌人更要紧）
+        const zm = api.zoneAvoid(self, obs);
+        if (zm && self.inZone === false) return { ...zm, aim: self.turret, fire: false, debug: { moveTo: zm.target, label: zm.label } };
+
         // 2) 有可见敌人：预判瞄准，开到 4 格外停下开火
         const en = obs.enemies.reduce((a, b) => (!a || b.dist < a.dist ? b : a), null);
-        if (en) {
+        if (en && api.inZone(en.x, en.y, 1)) {                     // 敌人在圈外：不追出去，让它被锁圈收拾
           mem.lastEnemy = { x: en.x, y: en.y, t: obs.time };
           const aim = api.leadAngle(self.x, self.y, en.x, en.y, en.vx, en.vy);
           const aligned = Math.abs(api.angleDiff(self.turret, aim)) < 0.1;
+          if (zm) return { ...zm, aim, fire: aligned, debug: { target: { x: en.x, y: en.y }, moveTo: zm.target, label: zm.label } };   // 靠边且快收缩：边打边进圈
           const move = api.navigate(self, en.x, en.y, { arrive: 4 });
           return {
             turn: move.turn, throttle: move.throttle, aim, fire: aligned,
@@ -1004,6 +1062,7 @@ node strategy-kit/check.mjs mybot.js --install           # 达到「可用」后
 0. **躲弹时炮塔照常瞄准开火。** `api.dodge` 只返回 `turn/throttle`，`aim/fire` 由你决定：`{ ...dodge, aim, fire }` 让你边闪边打。这是实测里最有效的单一改动——车体转向躲避的瞬间，炮塔仍独立指向对手。
 0b. **`obs.sounds` 只有 2.5 秒。** 自己实现循声逻辑时，要像 `api.roam` 那样把枪声缓存进 `create` 闭包里的记忆，并对 `obs.sounds` 为空做回退，否则 `latest()` 会得到 `null`。
 1. **火力密度 > 射击洁癖。** 对齐了就打。给开火加"先确认弹道无阻挡"之类的前置条件会让射击数下降 10~20%，回合胜率随之明显下降——因为每一发炮弹同时在逼迫对手躲弹、打断它的瞄准。
+1b. **锁圈收缩前就该动身。** 实测锁圈把 1v1 平局从 16% 压到 0、超时从 18% 压到 0：固守型打法在 40 秒后必须放弃边缘阵地，否则圈外掉血 + 对手进圈 = 两头挨打。用 `api.zoneAvoid` 规避；自己写逻辑时看 `obs.zone.nextT`（下一步开始时刻）与 `nextR`，提前 8 秒动身，别等 `self.inZone === false`。
 2. **5 格内不要躲弹。** 炮弹 0.3 秒就到，横移来不及；此时最优解是先把对手打掉。
 3. **横向移动才躲得开。** 车体不能横移，所以"躲"= 把车头转到垂直于弹道的方向再前进（`api.dodge` 已这样做）。面对敌人前后伸缩毫无躲弹作用。
 4. **死角射口窄，容易打墙。** 对齐阈值随距离收紧（如 `min(0.08, 0.45/dist)`）；即便如此仍会有三成炮弹被途中掩体挡下——这是防守型打法的固有代价。
@@ -1049,5 +1108,9 @@ node strategy-kit/check.mjs mybot.js --install           # 达到「可用」后
 | `sensorRange` / `sensorNoise` | 13 / 0.12 | 格 | 视野半径、敌位置噪声 |
 | `soundRange` | 24 | 格 | 听得到枪声的半径 |
 | `roundTimeLimit` | 90 | 秒 | |
+| `roundTimeLimit` | 180 | 秒 | |
+| `zone.hold` / `zone.stepEvery` / `zone.ramp` | 40 / 10 / 3 | 秒 | 锁圈：40 s 后每 10 s 收一步，每步 3 s 内收完 |
+| `zone.steps` / `zone.minR` | 12 / 5 | 步、格 | 共 12 步（160 s 收完），最小半径 5 格 |
+| `zone.dps` | 6 | 血/秒 | 圈外掉血（满血 100 在圈外约 17 秒耗尽） |
 
 其它固定值：倒计时 1.6 s；回合间 3.2 s；炮口距车心 0.72 格；炮弹半径 0.1；砖耐久 2 发；枪声保留 2.5 s；策略异常上限 60 次/回合。

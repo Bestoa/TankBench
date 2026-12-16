@@ -74,13 +74,18 @@ export default {
           if (d) return { ...d, aim, fire, debug: { label: '躲避' } };
         }
 
-        // ── 有敌人：逼近 / 环绕 / 拉开 ──────────────────────────
-        if (en) {
+        // ── 锁圈：圈外立刻回圈；靠边且快收缩时边打边进圈 ──────────────
+        const zm = api.zoneAvoid(self, obs);
+        if (zm && self.inZone === false) return { ...zm, aim, fire, debug: { moveTo: zm.target, label: zm.label } };
+
+        // ── 有敌人：逼近 / 环绕 / 拉开（圈外的敌人不追）──────────────
+        if (en && api.inZone(en.x, en.y, 1)) {
           mem.mode = null;
           mem.flipT -= dt;
           if (mem.flipT <= 0) { mem.side *= -1; mem.flipT = api.rng.float(1.5, 3); }
           const toEnemy = api.angleTo(self, en.x, en.y);
 
+          if (zm) return { ...zm, aim, fire, debug: { target: { x: en.x, y: en.y }, moveTo: zm.target, label: zm.label } };
           let move, label;
           if (en.dist > P.orbitDist + P.approachSlack) {
             move = api.navigate(self, en.x, en.y, { arrive: P.orbitDist });

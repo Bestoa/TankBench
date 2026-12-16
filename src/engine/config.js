@@ -15,7 +15,10 @@ export const CONFIG = {
   },
   bullet: { speed: 14, life: 1.6, radius: 0.1 },
   sensor: { range: 13, noise: 0.12 }, // 感知半径（格）、目标位置噪声（格）
-  round: { timeLimit: 90, countdown: 1.6 }, // 回合时限、开场倒计时
+  round: { timeLimit: 180, countdown: 1.6 }, // 回合时限、开场倒计时
+  // 锁圈：以场地中心为圆心。hold 秒内保持全场大小，之后每 stepEvery 秒收缩一步（在 ramp 秒内平滑收完），
+  // 共 steps 步收到 minR。圈外每秒掉 dps 血。目的：逼双方交战——不交战靠躲满全场保血量赢不了（超时判胜另有参与度惩罚）
+  zone: { enabled: true, hold: 40, stepEvery: 10, ramp: 3, steps: 12, minR: 5, dps: 6 },
   map: { brickDensity: 0.17, steelDensity: 0.05, brickHp: 2, steelLines: 3 },
   teams: ['红队', '蓝队', '绿队', '黄队', '紫队', '青队', '橙队', '粉队'],
   colors: [

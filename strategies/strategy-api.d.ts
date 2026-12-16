@@ -53,6 +53,12 @@ export interface Obs {
   sounds: SoundInfo[];
   /** 上次被击中的信息 */
   lastHit: { byTeam: number; time: number; angle: number } | null;
+  /**
+   * 锁圈（圆心 = 场地中心）。hold 秒内保持全场大小，之后每 stepEvery 秒收一步（ramping=true 表示正在收），
+   * 共 steps 步收到 minR；nextT/nextR = 正在收的或下一步的开始时刻与收完后的半径（收完为 null/minR）。圈外每秒掉 dps 血。
+   * active=false 表示本局未启用
+   */
+  zone: { x: number; y: number; r: number; ramping: boolean; nextT: number | null; nextR: number; hold: number; stepEvery: number; steps: number; minR: number; dps: number; active: boolean } | null;
 }
 
 export interface TankState {
@@ -71,6 +77,8 @@ export interface TankState {
   vy: number;
   /** 上一帧被墙阻挡的程度 0~1（>0.5 基本就是顶着墙） */
   blocked: number;
+  /** 是否在锁圈内（false = 圈外，每秒掉 config.zone.dps 血） */
+  inZone: boolean;
   hp: number;
   maxHp: number;
   /** 剩余开火冷却秒数，0 = 可开火 */
@@ -132,7 +140,14 @@ export interface Cmd {
 // ------------------------------------------------------------------ api 返回类型
 export interface Point { x: number; y: number; }
 export interface MoveCmd { turn: number; throttle: number; }
-export interface NavCmd extends MoveCmd { arrived: boolean; target: Point | null; }
+export interface NavCmd extends MoveCmd {
+  arrived: boolean;
+  /** 超时或无路可走导致的"到达"：目标没真正抵达（走不通）。调用方可据此拉黑该目标 */
+  timedOut?: boolean;
+  /** 目标不可达（没有路且不能直线走到）——立刻返回 arrived，不会对着墙磨到超时 */
+  unreachable?: boolean;
+  target: Point | null;
+}
 export interface RoamCmd extends NavCmd { aim?: number; fire?: boolean; label?: string; }
 export interface Threat { bullet: BulletInfo; t: number; miss: number; fleeAngle: number; }
 export interface RaycastResult { dist: number; hit: 'wall' | 'none'; type: 0 | 1 | 2; }
@@ -156,6 +171,7 @@ export interface Config {
   bulletSpeed: number; bulletLife: number;
   sensorRange: number; sensorNoise: number; soundRange: number;
   roundTimeLimit: number;
+  zone: { hold: number; stepEvery: number; ramp: number; steps: number; minR: number; dps: number };
 }
 
 export interface StrategyApi {
@@ -191,6 +207,14 @@ export interface StrategyApi {
   // 转向与导航
   steerTo(self: TankState, angle: number, throttle?: number, opts?: { dist?: number; lookahead?: number }): MoveCmd;
   navigate(self: TankState, x: number, y: number, opts?: { arrive?: number; timeout?: number; reset?: boolean }): NavCmd;
+  /**
+   * 锁圈规避（每帧与 navigate/roam 只能调一个）。圈外 → 立即回圈（label '进圈'）；
+   * 圈内但靠边、下一步会出圈（lead 秒内）或正在收缩 → 提前挪进圈（label '靠圈内'）。安全时返回 null。
+   * 目标点会缓存到锁圈再收一步；落进被砖墙围死的口袋时自动换可达点（每 0.5 秒最多 3 次寻路）。
+   */
+  zoneAvoid(self: TankState, obs: Obs, opts?: { margin?: number; lead?: number }): NavCmd | null;
+  /** (x, y) 是否在锁圈安全半径内（默认留 margin 格余量，按下一步收缩后的半径算）；锁圈未启用时恒为 true */
+  inZone(x: number, y: number, margin?: number): boolean;
   stopNavigate(): void;
 
   // 选点
@@ -203,5 +227,9 @@ export interface StrategyApi {
   roam(self: TankState, obs: Obs, opts?: {
     memory?: number; minD?: number; maxD?: number; listen?: boolean;
     breakWalls?: boolean; throttle?: number; timeout?: number;
+    /** 循声迟滞：当前声源至少追这么多秒才换新声源（默认 1.5） */
+    heardHold?: number;
+    /** 巡逻点到达半径（默认 0.9） */
+    arrive?: number;
   }): RoamCmd;
 }

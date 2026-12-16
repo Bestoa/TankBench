@@ -1,6 +1,7 @@
 // 无头自检：用 strategies/example.js 跑 2~8 方对战，验证引擎、策略 API 与示例本身无异常且回合能结束
 // 用法：npm test  或  node tools/headless.mjs
 import { Match } from '../src/engine/match.js';
+import { CONFIG } from '../src/engine/config.js';
 import { loadStrategySpec } from './lib/strategies.mjs';
 
 const STEP = 1 / 60;
@@ -18,7 +19,7 @@ async function run(teams, seed) {
   };
   match.start();
   let steps = 0;
-  const maxSteps = Math.round((90 + 2 + 4) * 2 * 60) + 600;
+  const maxSteps = Math.round((CONFIG.round.timeLimit + CONFIG.round.countdown + 3.2 + 4) * 2 * 60) + 600;
   while (match.phase !== 'matchOver' && steps < maxSteps) { match.step(STEP); steps++; }
   if (match.phase !== 'matchOver') { errors++; console.log(`  !! 比赛未结束 (phase=${match.phase})`); }
   const kills = match.kills.join('/');

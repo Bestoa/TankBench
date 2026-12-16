@@ -5,7 +5,7 @@ import { DrawList, paintWorld } from './drawlist.js';
 import { syncSize, computeView } from './view.js';
 
 const MAX_INSTANCES = 16000;
-const UNIFORM_FLOATS = 12; // 10 个有效 float，补齐到 48 字节
+const UNIFORM_FLOATS = 20; // 10 个有效 float + 锁圈 vec4（偏移 48）+ 预告环 vec4（偏移 64），各按 16 字节对齐
 
 function withTimeout(promise, ms, message) {
   return new Promise((resolve, reject) => {
@@ -136,6 +136,10 @@ export class Renderer {
     u[4] = view.ox; u[5] = view.oy;
     u[6] = this.width; u[7] = this.height;
     u[8] = opts.time || 0; u[9] = 0; u[10] = 0; u[11] = 0;
+    const z = world.zone;
+    u[12] = z ? z.x : 0; u[13] = z ? z.y : 0; u[14] = z ? z.r : 0; u[15] = z && z.active ? 1 : 0;
+    const showNext = !!(z && z.active && z.nextT !== null && (z.ramping || z.nextT - world.battleTime <= 5));
+    u[16] = z ? z.nextR : 0; u[17] = showNext ? 1 : 0; u[18] = 0; u[19] = 0;
     this.device.queue.writeBuffer(this.uniformBuf, 0, u);
     if (dl.count > 0) this.device.queue.writeBuffer(this.instanceBuf, 0, dl.data, 0, dl.count * 12);
 

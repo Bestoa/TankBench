@@ -6,7 +6,7 @@ const fmtTime = (s) => {
   s = Math.max(0, Math.floor(s));
   return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
 };
-const REASONS = { elimination: '全歼对手', timeout: '时间到 · 按剩余血量判定' };
+const REASONS = { elimination: '全歼对手', timeout: '时间到 · 按剩余血量判定（本回合命中不足 2 次打折）' };
 const esc = (s) => String(s).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
 
 export class HUD {
@@ -42,6 +42,7 @@ export class HUD {
     bind('ck-intent', 'intent');
     bind('ck-labels', 'labels');
     bind('ck-particles', 'particles');
+    this.$('ck-zone').addEventListener('change', (e) => this.h.onOverlay('zone', e.target.checked));
   }
 
   _seg(el, values, fmt, current, onPick) {
@@ -208,9 +209,9 @@ export class HUD {
       }
       case 'kill': {
         const w = match.world;
-        const kc = ev.killerTeam !== null ? css(w.teams[ev.killerTeam].color) : '#aaa';
         const vc = css(w.teams[ev.victimTeam].color);
-        this.log(`<b style="color:${kc}">${ev.killerName ?? '??'}</b> 击毁了 <b style="color:${vc}">${ev.victimName}</b>`, ev.t);
+        if (ev.killerTeam === null) this.log(`<b style="color:${css(w.teams[ev.victimTeam].color)}">${ev.victimName}</b> 在锁圈外被淘汰`, ev.t);
+        else this.log(`<b style="color:${css(w.teams[ev.killerTeam].color)}">${ev.killerName}</b> 击毁了 <b style="color:${vc}">${ev.victimName}</b>`, ev.t);
         break;
       }
       case 'roundEnd': {
@@ -363,7 +364,13 @@ export class HUD {
     const info = this.$('round-info');
     const timer = this.$('timer');
     const total = match.settings?.rounds ?? state.rounds;
-    info.textContent = `第 ${match.round}/${total} 回合`;
+    const z = world.zone;
+    const zoneTxt = z && z.active
+      ? (z.ramping ? ` · 锁圈收缩中 → ${z.nextR.toFixed(0)} 格`
+        : z.nextT !== null ? ` · 锁圈 ${Math.ceil(z.nextT - world.battleTime)}s 后收缩到 ${z.nextR.toFixed(0)} 格`
+        : ` · 锁圈已收至 ${z.r.toFixed(0)} 格`)
+      : '';
+    info.textContent = `第 ${match.round}/${total} 回合${zoneTxt}`;
     if (world.state === 'countdown') timer.textContent = '准备…';
     else if (world.state === 'over') timer.textContent = match.phase === 'matchOver' ? '比赛结束' : '回合结束';
     else timer.textContent = `剩余 ${fmtTime(CONFIG.round.timeLimit - world.battleTime)}`;

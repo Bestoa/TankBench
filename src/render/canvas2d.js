@@ -96,6 +96,19 @@ export class Canvas2DRenderer {
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.globalAlpha = 1;
     ctx.drawImage(this._floorCanvas(world.w, world.h, view), 0, 0);
+    // 锁圈：圈外红色调 + 边界亮红环（与 WGSL 地面着色器一致）
+    const z = world.zone;
+    if (z && z.active) {
+      const zx = z.x * s + view.ox, zy = z.y * s + view.oy, zr = z.r * s;
+      ctx.fillStyle = 'rgba(255, 40, 40, 0.14)';
+      ctx.beginPath(); ctx.rect(0, 0, this.width, this.height); ctx.arc(zx, zy, zr, 0, Math.PI * 2, true); ctx.fill('evenodd');
+      ctx.strokeStyle = 'rgba(255, 80, 70, 0.9)'; ctx.lineWidth = Math.max(2, 0.2 * s);
+      ctx.beginPath(); ctx.arc(zx, zy, zr, 0, Math.PI * 2); ctx.stroke();
+      if (z.nextT !== null && (z.ramping || z.nextT - world.battleTime <= 5)) {   // 下一步的圈：淡色细环预告
+        ctx.strokeStyle = 'rgba(255, 150, 130, 0.45)'; ctx.lineWidth = Math.max(1, 0.08 * s);
+        ctx.beginPath(); ctx.arc(zx, zy, z.nextR * s, 0, Math.PI * 2); ctx.stroke();
+      }
+    }
 
     const dl = this.dl;
     dl.reset();

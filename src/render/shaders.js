@@ -10,6 +10,8 @@ struct Uniforms {
   viewport  : vec2f,   // 画布像素尺寸
   time      : f32,
   flags     : f32,
+  zone      : vec4f,    // 锁圈：圆心 x, y，当前半径（格），是否启用（0/1）；按 16 字节对齐放在末尾
+  zone2     : vec4f,    // 下一步半径（格），是否显示预告环（0/1），预留，预留
 };
 
 struct Instance {
@@ -58,6 +60,18 @@ fn hash21(p : vec2f) -> f32 {
     col = mix(col, vec3f(0.2, 0.23, 0.3), major * 0.6);
     let c = world / U.worldSize - vec2f(0.5);
     col *= 1.0 - dot(c, c);
+    // 锁圈：圈外红色调，边界亮红环
+    if (U.zone.w > 0.5) {
+      let dz = distance(world, U.zone.xy);
+      if (dz > U.zone.z) { col = mix(col, vec3f(0.42, 0.06, 0.06), 0.42); }
+      let ring = 1.0 - smoothstep(0.0, U.pxWorld * 2.5, abs(dz - U.zone.z) - 0.1);
+      col = mix(col, vec3f(1.0, 0.3, 0.25), ring * 0.9);
+      if (U.zone2.y > 0.5) {   // 下一步的圈：淡色细环预告
+        let dz2 = distance(world, U.zone.xy);
+        let ring2 = 1.0 - smoothstep(0.0, U.pxWorld * 1.5, abs(dz2 - U.zone2.x) - 0.04);
+        col = mix(col, vec3f(1.0, 0.6, 0.5), ring2 * 0.45);
+      }
+    }
     col += (hash21(px) - 0.5) * 0.01;
   }
   return vec4f(col, 1.0);

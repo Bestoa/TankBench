@@ -30,6 +30,7 @@ catch (e) { console.log('无法读取日志：' + ((e && e.message) || e)); proc
 // ---------------------------------------------------------------- 索引
 const meta = lines.find((o) => o.type === 'meta') || { version: 1, config: {}, strategies: [] };
 const V2 = (meta.version || 1) >= 2;
+const CONFIG = meta.config || {};
 const B_SPEED = meta.config?.bullet?.speed ?? 14;
 const B_LIFE = meta.config?.bullet?.life ?? 1.6;
 const SENSOR = meta.config?.sensor?.range ?? 13;
@@ -203,11 +204,13 @@ function reportRound(T, g, r, print) {
   const victimId = hits[0]?.id ?? roundOf(g, r)?.tanks?.find((t) => t.team === T)?.id;
   const myShots = events.filter((e) => e.type === 'fire' && e.owner === victimId && e.g === g && e.r === r).length;
   const myHits = events.filter((e) => e.type === 'hit' && e.byTeam === T && e.g === g && e.r === r).length;
-  const row = { g, r, died: !!kill, kill: kill ? { t: kill.t, x: kill.x, y: kill.y, killerTeam: kill.killerTeam, killerStrategy: kill.killerStrategy } : null, myShots, myHits, hits: [], timeline: [], verdict: null };
+  const row = { g, r, died: !!kill, kill: kill ? { t: kill.t, x: kill.x, y: kill.y, killerTeam: kill.killerTeam, killerStrategy: kill.killerStrategy, cause: kill.cause ?? 'tank' } : null, myShots, myHits, hits: [], timeline: [], verdict: null };
+  const zoneKill = !!kill && kill.killerTeam === null;
+  const zoneHint = `锁圈淘汰：圈外每秒掉血致死 → 关注 obs.zone.r / self.inZone，收缩开始（${Math.round(CONFIG.zone?.hold ?? 35)}s）后往圈心或圈内掩体靠，别固守边缘死角`;
 
   print(`\n${'─'.repeat(90)}`);
-  print(`第 ${r} 回合（第 ${g + 1} 场）  队伍 ${T}：${kill ? `阵亡 t=${kill.t.toFixed(2)}  位置 (${kill.x}, ${kill.y})  击杀者 队伍${kill.killerTeam}（${kill.killerStrategy}）` : hits.length ? `受击 ${hits.length} 发，存活` : '未受击'}`);
-  if (!hits.length) return row;
+  print(`第 ${r} 回合（第 ${g + 1} 场）  队伍 ${T}：${kill ? `阵亡 t=${kill.t.toFixed(2)}  位置 (${kill.x}, ${kill.y})  击杀者 ${zoneKill ? '锁圈（圈外掉血）' : `队伍${kill.killerTeam}（${kill.killerStrategy}）`}` : hits.length ? `受击 ${hits.length} 发，存活` : '未受击'}`);
+  if (!hits.length) { if (zoneKill) print(`  结论：${zoneHint}`); return row; }
   const lastEr = (() => { for (let i = fr.length - 1; i >= 0; i--) { const p = tankOf(fr[i], T); if (p) return p.er ?? 0; } return 0; })();
   print(`  本回合本队开火 ${myShots} 发、命中 ${myHits} 发；被命中 ${hits.length} 发${OBS_FULL ? '' : '（obs 非 full，可见性无法判断）'}${lastEr ? `；策略异常 ${lastEr} 次${lastEr > BRAIN_DEAD ? '（已超 60 次，引擎不再调用 decide）' : ''}` : ''}`);
   print('  受击明细：');
@@ -235,6 +238,7 @@ function reportRound(T, g, r, print) {
   } else if (!OBS_FULL) { /* nothing */ } else print('  本队 api.log：无（策略里可用 api.log() 在关键分支打点，这里会按时间列出来）');
 
   // 结论
+  if (zoneKill) print(`  注意：最后一击来自锁圈——${zoneHint}`);
   const cats = {}; for (const a of row.hits) cats[a.cat] = (cats[a.cat] || 0) + 1;
   const order = Object.entries(cats).sort((a, b) => b[1] - a[1]);
   row.verdict = order.map(([c, n]) => ({ cat: c, name: CAT_NAME[c], n }));

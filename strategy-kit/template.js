@@ -23,12 +23,17 @@ export default {
         const dodgeCmd = api.dodge(self, obs.bullets);
         if (dodgeCmd) return { ...dodgeCmd, aim: self.turret, fire: false, debug: { label: '躲避' } };
 
+        // 1b) 锁圈外：先回圈（圈外每秒掉血，比追敌人更要紧）
+        const zm = api.zoneAvoid(self, obs);
+        if (zm && self.inZone === false) return { ...zm, aim: self.turret, fire: false, debug: { moveTo: zm.target, label: zm.label } };
+
         // 2) 有可见敌人：预判瞄准，开到 4 格外停下开火
         const en = obs.enemies.reduce((a, b) => (!a || b.dist < a.dist ? b : a), null);
-        if (en) {
+        if (en && api.inZone(en.x, en.y, 1)) {                     // 敌人在圈外：不追出去，让它被锁圈收拾
           mem.lastEnemy = { x: en.x, y: en.y, t: obs.time };
           const aim = api.leadAngle(self.x, self.y, en.x, en.y, en.vx, en.vy);
           const aligned = Math.abs(api.angleDiff(self.turret, aim)) < 0.1;
+          if (zm) return { ...zm, aim, fire: aligned, debug: { target: { x: en.x, y: en.y }, moveTo: zm.target, label: zm.label } };   // 靠边且快收缩：边打边进圈
           const move = api.navigate(self, en.x, en.y, { arrive: 4 });
           return {
             turn: move.turn, throttle: move.throttle, aim, fire: aligned,

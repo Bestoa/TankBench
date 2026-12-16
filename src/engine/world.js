@@ -41,6 +41,8 @@ export class World {
     this.reason = null;
     this.nextTankId = 1;
     this.nextBulletId = 1;
+    this.zoneEnabled = CONFIG.zone.enabled;
+    this.zone = this._zoneAt(0);
 
     for (let i = 0; i < teams; i++) this._spawnTeam(i, strategyObjs[i], spawns[i], seed, round);
   }
@@ -164,6 +166,9 @@ export class World {
     this._updateWrecks(dt);
     if (this.state !== 'running') return;
     this.battleTime += dt;
+    this.zone = this._zoneAt(this.battleTime);
+    for (const t of this.tanks) t.inZone = true;
+    if (this.zoneEnabled) this._applyZone(dt);
     if (this.sounds.length && this.battleTime - this.sounds[0].t > 2.5) this.sounds = this.sounds.filter((s) => this.battleTime - s.t <= 2.5);
 
     for (const t of this.tanks) if (t.alive) this._think(t, dt);
@@ -171,6 +176,36 @@ export class World {
     this._separateTanks();
     this._updateBullets(dt);
     this._checkEnd();
+  }
+
+  // ---------------------------------------------------------------- 锁圈
+  /**
+   * t 时刻的圈：圆心 = 场地中心。hold 秒内保持全场外接圆 r0；之后每 stepEvery 秒收一步、每步在 ramp 秒内平滑收完，
+   * 共 steps 步收到 minR。nextT = 下一步开始时刻（最后一步之后为 null），nextR = 那一步收完后的半径，ramping = 正在收。
+   */
+  _zoneAt(t) {
+    const Z = CONFIG.zone, r0 = Math.hypot(this.w, this.h) / 2, step = (r0 - Z.minR) / Z.steps;
+    const k = Math.max(-1, Math.floor((t - Z.hold) / Z.stepEvery));  // 已开始的步数（-1 表示第一步还没开始）
+    const u = k < 0 ? 0 : clamp(((t - Z.hold) - k * Z.stepEvery) / Z.ramp, 0, 1);
+    const done = k < 0 ? 0 : Math.min(k, Z.steps) + (k < Z.steps ? u : 0);
+    const r = Math.max(Z.minR, r0 - step * done);
+    const ramping = k >= 0 && k < Z.steps && u < 1;
+    // nextT/nextR：正在收的这一步（ramping 时）或下一步的开始时刻与收完后的半径；收完所有步后 nextT = null
+    const stepIdx = ramping ? k : k + 1;
+    const nextT = stepIdx < Z.steps ? Z.hold + stepIdx * Z.stepEvery : null;
+    return { x: this.w / 2, y: this.h / 2, r, r0, step, hold: Z.hold, stepEvery: Z.stepEvery, ramp: Z.ramp, steps: Z.steps, minR: Z.minR, dps: Z.dps,
+      nextT, nextR: nextT !== null ? Math.max(Z.minR, r0 - step * (stepIdx + 1)) : Z.minR, ramping, active: this.zoneEnabled };
+  }
+
+  /** 圈外的坦克持续掉血；掉到 0 视为被锁圈淘汰（不记功于任何队伍） */
+  _applyZone(dt) {
+    const z = this.zone;
+    for (const t of this.tanks) {
+      if (!t.alive || Math.hypot(t.x - z.x, t.y - z.y) <= z.r) continue;
+      t.hp -= z.dps * dt;
+      t.inZone = false;
+      if (t.hp <= 0) this._killTank(t, null);
+    }
   }
 
   // ---------------------------------------------------------------- 决策
@@ -302,8 +337,8 @@ export class World {
     t.cooldown = T.fireCooldown;
     const a = t.turret, dx = Math.cos(a), dy = Math.sin(a);
     const mx = t.x + dx * 0.72, my = t.y + dy * 0.72;
-    // 炮口若在墙里（贴墙开火）则不发射
-    if (this.cellAt(mx, my) !== EMPTY) return;
+    // 炮口在墙里（贴墙开火）照样发射：炮弹下一步就撞上这堵墙——砖墙会被贴脸打碎，钢墙只冒火花。
+    // 原规则是"直接不发射"，守在死角里的坦克会对着墙白按一辈子开火（实测防守 Demo 整局 0 发）
     const b = { id: this.nextBulletId++, x: mx, y: my, vx: dx * B.speed, vy: dy * B.speed, team: t.team, owner: t.id, color: t.color, life: B.life };
     this.bullets.push(b);
     t.shots++;
@@ -367,6 +402,7 @@ export class World {
     this._explosion(t.x, t.y, t.color);
     this._emit({
       type: 'kill',
+      cause: killer ? 'tank' : 'zone',
       killerTeam: killer ? killer.team : null, killerName: killer ? killer.name : null,
       killerStrategy: killer ? killer.strategy.name : null,
       victimTeam: t.team, victimName: t.name, victimStrategy: t.strategy.name,
@@ -388,22 +424,28 @@ export class World {
       return;
     }
     if (this.battleTime >= CONFIG.round.timeLimit) {
+      // 超时判胜 = 剩余血量比 × 参与度系数：本回合命中坦克不足 2 次的队伍打折（0 次 ×0.6，1 次 ×0.8，≥2 次 ×1）。
+      // 不这样判的话，"躲满 90 秒保血量"就能赢，没人愿意交战。
+      const hits = new Float64Array(n);
+      for (const t of this.tanks) if (t.alive) hits[t.team] += t.hits;
+      const judged = new Array(n).fill(null);
       let best = -1, bestTeam = null, tie = false;
       for (let i = 0; i < n; i++) {
         if (!cnt[i]) continue;
-        const r = hp[i] / (cnt[i] * T.maxHp);
+        const r = (hp[i] / (cnt[i] * T.maxHp)) * (0.6 + 0.4 * Math.min(1, hits[i] / 2));
+        judged[i] = Math.round(r * 1000) / 1000;
         if (r > best + 1e-9) { best = r; bestTeam = i; tie = false; }
         else if (Math.abs(r - best) <= 1e-9) tie = true;
       }
-      this._endRound(tie ? null : bestTeam, 'timeout');
+      this._endRound(tie ? null : bestTeam, 'timeout', { judged, hits: [...hits] });
     }
   }
 
-  _endRound(winner, reason) {
+  _endRound(winner, reason, extra = {}) {
     this.state = 'over';
     this.winner = winner;
     this.reason = reason;
-    this._emit({ type: 'roundEnd', winner, reason });
+    this._emit({ type: 'roundEnd', winner, reason, ...extra });
   }
 
   // ---------------------------------------------------------------- 粒子特效

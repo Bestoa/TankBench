@@ -44,7 +44,7 @@ node check.mjs mybot.js                                          # 定级用：�
 ## 2. 迭代循环（建议每个 AI 会话都这样做）
 
 1. **基线**：先跑一次 `--json --seed dev --games 10 --log`，记下 `score`。
-2. **一局一局看过程**：每改一版先 `node strategy-kit/run.mjs <id>.js --vs demo-attack --seed dev`——地图、你的 `api.log()` 打点、击杀、异常（含出错行）、decide 耗时，几十秒内知道它是不是按你的意图在跑；有异常先修异常。
+2. **一局一局看过程**：每改一版先 `node strategy-kit/run.mjs <id>.js --vs demo-attack --seed dev`——地图、你的 `api.log()` 打点、击杀、异常（含出错行）、decide 耗时、**打转秒数**，几十秒内知道它是不是按你的意图在跑；有异常先修异常。打转 ≥ 2 秒会被标 ⚠：通常是 `navigate`/`roam` 的目标每帧都在换（`obs.enemies[0]` 在两个敌人间跳、枪声此起彼伏）或目标不可达——让目标稳定 ≥ 0.5 秒，用 `navigate` 返回的 `timedOut`/`unreachable` 拉黑走不通的点。
 3. **一次只改一个因素，并写明假设**。把可调参数放进策略的 `params` 字段（规范 4.4 节）后，用
    `node strategy-kit/sweep.mjs mybot.js --variants '{"基线":{}, "a":{"orbitDist":6}, "b":{"orbitDist":8}}' --seed dev --games 10`
    在**同一组地图**上并行评估多组取值，按 score 排名并给出相对基线的 Δ——比手改文件再 `rank.mjs` 快得多，也不会被地图差异干扰。例如：
@@ -73,6 +73,8 @@ node strategy-kit/sweep.mjs mybot.js --teams 4 --variants '{"基线":{},"保守"
 
 阈值：可用 ≥ 45、良好 ≥ 55、优秀 ≥ 65（官方基线 example ≈ 40、demo-attack ≈ 48、demo-defense ≈ 67）。两个模式各自记录历史（`teams` 字段），**两边都过「良好」才算真正的良好**。混战里常见的问题：目标选择（`nearest(enemies)` 未必该打）、多方向来袭只躲得了一颗、循声走进别人的战场、"不让别人互耗"地到处追人。调试仍用 `run.mjs --teams 4` / `record.mjs --teams 4` + `analyze.mjs`。
 
+**锁圈**：回合 180 s；40 s 后圈每 10 s 向中心收一步（160 s 收到半径 5 格），圈外每秒掉 6 血。死亡报告里"击杀者：锁圈"表示圈外耗血致死——用 `api.zoneAvoid`（官方策略都是一行接入的）；`obs.zone.nextT` 是下一步开始时刻，提前 8 秒动身；固守边缘死角的打法在锁圈下必败（`api.defensiveSpot` 已优先选圈心附近的阵地）。
+
 ## 3. 噪声有多大（决定"差多少才算提升"）
 
 score 的统计涨落（1 个标准差）大约是：
@@ -89,9 +91,11 @@ score 的统计涨落（1 个标准差）大约是：
 | 命令 | 耗时 |
 | --- | --- |
 | `check.mjs --quick` | ≈ 2 s |
-| `check.mjs --games 10` | ≈ 6 s |
-| `check.mjs`（默认 20 场） | ≈ 6~12 s |
-| `check.mjs --games 40` | ≈ 25 s |
+| `check.mjs --games 10` | ≈ 5 s |
+| `check.mjs`（默认 20 场） | ≈ 10 s |
+| `check.mjs --games 40` | ≈ 20 s |
+
+（回合虽放宽到 180 s，但锁圈让对局平均 50~60 s 就结束，评估耗时和以前一样。）
 
 100 轮 10 场迭代约 10 分钟——足够一个 AI 会话完成数十次有假设的实验。
 
