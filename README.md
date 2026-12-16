@@ -114,7 +114,28 @@ tank-battle/
 **模拟**：固定 60 Hz 步长，所有随机性来自种子（地图、噪声、策略各自的 `rng`），同一 `seed` 可完整复现。策略抛异常会被捕获并记入战报，连续 60 次后该坦克停车。
 **渲染**：WebGPU 两条管线共用一组绑定。地面是全屏三角形在片元着色器里程序化绘制；其余所有东西是**同一个实例化管线**里的单位四边形，用 SDF 画圆角矩形/圆/环/菱形/三角形/空心框/辉光，整帧 2 个 draw call。Canvas2D 后备渲染器按同样规则用路径复刻。
 
+## 测试
+
+```bash
+npm test                               # 单元测试（node:test，零依赖，并行约 15 s）+ headless 自检（2~8 方示例内战）
+npm run test:unit                      # 只跑单元测试
+node --test test/engine/world.test.mjs # 单跑一个文件
+```
+
+`test/` 按源码结构分目录，每个文件可独立运行：
+
+| 目录 | 覆盖 |
+| --- | --- |
+| `engine/` | math、rng、config 自洽性、地图生成（四向镜像、出生点等距、连通性）、寻路、world 规则（运动学、碰撞、炮弹、击杀、超时判定、锁圈、策略异常处理、确定性）、sensor、strategy_api 全部方法与 NaN 守卫、match 赛制 |
+| `strategies/` | 加载器校验与 params、官方策略 / 模板 / 参考策略的合规与冒烟对局、`strategy-api.d.ts` 与规范嵌入代码的同步 |
+| `render/` + `ui/` | 绘制列表、视图计算、WGSL 结构契约（与 renderer 的 uniform 偏移一致）、Canvas2D（假上下文）、HUD（假 DOM） |
+| `kit/` | 参数解析、评估库（分数 / 等级 / 对打 / 循环赛）、check / rank / sweep / run / new 的子进程集成 |
+| `tools/` | 录制 → 死亡报告链路、build-spec 幂等、静态服务器、try-strategy、diag |
+
+共用的脚本化策略、空竞技场、步进与事件收集工具在 `test/helpers.mjs`。
+
 ## 维护约定
 
 - 修改 `api` 能力 → 同步改 `strategy_api.js`、`strategies/strategy-api.d.ts`、规范第 5 节；修改 Demo/示例 → 运行 `node tools/build-spec.mjs` 把代码同步进 `strategy-kit/STRATEGY_SPEC.md`；调整标准 → 同步改 `STRATEGY_STANDARD.md` 与 `check.mjs` 的阈值。
+- 改动引擎、kit 或工具后运行 `npm test`；修 bug 先补一条能复现它的用例。
 - 参数集中在 `src/engine/config.js`。
