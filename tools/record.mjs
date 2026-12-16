@@ -110,8 +110,10 @@ function frameLine(world, g, r) {
 }
 
 // ---------------------------------------------------------------- 开跑
-const ids = Array.from({ length: teams }, (_, i) => (i === 0 ? cand.id : opp.id));
-const registry = new Map([[cand.id, cand], [opp.id, opp]]);
+// 按队伍槽位登记（键 #队伍号）：候选与对手 id 相同时（自己录自己、或忘改 id 的两个版本）不会互相覆盖
+const slotSpecs = Array.from({ length: teams }, (_, i) => (i === 0 ? cand : opp));
+const ids = slotSpecs.map((_, i) => `#${i}`);
+const registry = new Map(ids.map((id, i) => [id, slotSpecs[i]]));
 const emptyTeam = () => ({ shots: 0, hits: 0, kills: 0, deaths: 0, wallHits: 0, errors: 0 });
 const grand = Array.from({ length: teams }, emptyTeam);
 const eventCounts = {};

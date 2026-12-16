@@ -48,14 +48,18 @@ export function generateMap({ teams, rng, size }) {
     }
   }
 
-  // 4. 出生点：等角分布在内切圆环上（2/4/8 方时与镜像对称完全一致）
+  // 4. 出生点：等角分布在内切圆环上；任意两方到圈心的距离相等（2/4/8 方时与镜像对称一致，见下）
   const spawns = [];
   const cx = (w - 1) / 2, cy = (h - 1) / 2, rad = w / 2 - 4;
+  // 负方向的坐标取成正方向的镜像格（远端 = size−1−近端）。偶数尺寸的镜像轴在两格之间（(w−1)/2 = 15.5），
+  // 两边各自 round(c ± rad) 会得到 4 与 28 这种相差 1 格、并非镜像对的点（4 的镜像是 27）——
+  // 到圈心 (w/2, h/2) 的距离不等，纯耗血时一方必先死（实测 1v1 双方不动时队伍 0 必胜）。
+  const coord = (c, size, k) => { const near = Math.round(c - Math.abs(k) * rad); return k > 1e-9 ? (size - 1) - near : near; };   // |k|≈0 即在轴上
   for (let i = 0; i < teams; i++) {
     const a = -HALF_PI + (i * TAU) / teams;
     spawns.push({
-      x: clamp(Math.round(cx + Math.cos(a) * rad), 2, w - 3),
-      y: clamp(Math.round(cy + Math.sin(a) * rad), 2, h - 3),
+      x: clamp(coord(cx, w, Math.cos(a)), 2, w - 3),
+      y: clamp(coord(cy, h, Math.sin(a)), 2, h - 3),
     });
   }
   // 极端情况下出生点重合/过近时做微调

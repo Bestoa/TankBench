@@ -32,7 +32,7 @@
 2. 读第 4 节，知道文件长什么样、什么不能做。
 3. 第 5 节是 API 参考——写代码时随时查阅；第 6 节把"我想让它做 X"映射到具体 API。
 4. 新建文件：`node strategy-kit/new.mjs <id> "<显示名>"`（或复制 `template.js`），对照第 7、8 节的两个完整 Demo（一攻一守）决定你的结构，复制其一改起。
-5. 验证：`node strategy-kit/check.mjs <文件>` 按 `STRATEGY_STANDARD.md` 逐级判定（合规 → 可用 → 良好 → 优秀）；`--quick` 冒烟、`--seed` 换地图、`--install` 达标后安装进游戏。对照第 11 节检查清单。
+5. 验证：`node strategy-kit/check.mjs <文件>` 按 `STRATEGY_STANDARD.md` 逐级判定（合规 → 可用 → 良好 → 优秀）；`--quick` 冒烟、`--seed` 换地图、`--install` 达标后安装进游戏。训练时可用 `--vs a,b` 指定对手、`rank.mjs --round-robin` 和自己的历史版本对打（TRAINING.md 2c 节）——等级只认标准检查。对照第 11 节检查清单。
 
 **产出物**：一个 `.js` 文件（ES Module 默认导出），零 `import`，只用本文档列出的 `obs` 字段与 `api` 方法。官方 Demo 与示例的全文也已嵌入本文（第 7~9 节），可对照阅读。
 
@@ -1031,11 +1031,13 @@ export default {
 node strategy-kit/check.mjs mybot.js                     # 按 STRATEGY_STANDARD.md 逐级判定（约 6~12 秒）
 node strategy-kit/check.mjs mybot.js --quick             # 3 场冒烟，几秒出结果
 node strategy-kit/check.mjs mybot.js --install           # 达到「可用」后顺手复制到 strategies/
+node strategy-kit/check.mjs mybot.js --vs demo-attack,versions/mybot.v2.js --seed dev --games 10   # 训练：指定对手（任意策略），不评级
+node strategy-kit/rank.mjs --round-robin versions/mybot.v1.js versions/mybot.v2.js mybot.js          # 训练：自博弈梯子（两两对打）
 ```
 
 输出示例：
 ```
-策略标准检查  mybot.js
+策略标准检查  mybot.js  (1v1；对手为官方三策略；种子=standard)
   id="mybot"  name="我的机器人"
 ✔ L0 合规    结构 / 零 import / 禁用项 / 试运行 均通过
   对手 example       20 场：胜 13  平 1  异常 0  超时回合 2/60  击杀 24  命中率 78%

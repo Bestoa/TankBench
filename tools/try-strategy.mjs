@@ -28,9 +28,9 @@ let failed = 0;
 try {
   const cand = await loadStrategySpec(file);
   const opp = await loadStrategySpec(opt('vs', 'example'));
-  const registry = new Map([[cand.id, cand], [opp.id, opp]]);
-  if (cand.id === opp.id) registry.set(opp.id, opp);
-  const ids = Array.from({ length: teams }, (_, i) => (i === 0 ? cand.id : opp.id));
+  // 按队伍槽位登记（键 #队伍号）：候选与对手 id 相同时不会互相覆盖
+  const ids = Array.from({ length: teams }, (_, i) => `#${i}`);
+  const registry = new Map(ids.map((id, i) => [id, i === 0 ? cand : opp]));
 
   let totalWins = 0, totalGames = 0, errors = 0;
   for (let g = 0; g < games; g++) {

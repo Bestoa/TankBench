@@ -157,7 +157,7 @@ node strategy-kit/analyze.mjs .records/xxx.ndjson --team 0                      
 | 选项 | 默认 | 说明 |
 | --- | --- | --- |
 | `<策略文件或 id>` | 必填 | 候选策略，固定为红队（队伍 0）；可写 `mybot.js`（当前目录 / `strategy-kit/`）或 `strategies/` 里的 id |
-| `--vs <x>` | `example` | 对手，解析规则同上；`--teams > 2` 时其余队伍都用它 |
+| `--vs <x>` | `example` | 对手，解析规则同上（也可以是 `samples/kit-verify`）；`--teams > 2` 时其余队伍都用它。同一个文件可以和自己打（各队大脑独立，id 相同也互不覆盖） |
 | `--teams N` | 2 | 阵营数 2~8 |
 | `--rounds N` | 1 | 每场回合数 |
 | `--games N` | 1 | 场数；第 g 场种子 `${seed}-${g}` |

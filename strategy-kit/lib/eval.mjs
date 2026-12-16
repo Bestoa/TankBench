@@ -55,19 +55,43 @@ export const LEVELS = { usable: 1, good: 2, excellent: 3 };
 export const T = { l1ex: 0.35, l2ex: 0.55, l2demo: 0.45, l3: 0.6 };
 // 4 方混战（--teams 4）：候选 + 三个官方策略同场，候选轮换出生位。
 // score = 100 × (teams − 平均名次) / (teams − 1)：名次 1 → 100，随机（平均 2.5）→ 50，垫底 → 0。
-// 阈值由官方策略互打的基线定（修复 api.angleTo 之后）：example ≈ 45~49、demo-attack ≈ 47~59、demo-defense ≈ 50~59（见 STRATEGY_STANDARD.md「混战标准」）
+// 阈值由官方策略互打的基线定（api.angleTo / 残局 / 打转 / 出生点对称修复之后）：example ≈ 42、demo-attack ≈ 52~58、demo-defense ≈ 49~57（见 STRATEGY_STANDARD.md「混战标准」）
 export const MELEE_LINEUP = ['example', 'demo-attack', 'demo-defense'];
 export const T_MELEE = { l1: 45, l2: 55, l3: 65, timeoutRate: 0.5 };
 
-/** 把参数解析成文件路径：相对当前目录 / strategy-kit/ / strategies/ 里的 id */
+/** 把参数解析成文件路径：相对当前目录 / strategy-kit/ / strategy-kit/samples/ / strategies/ 里的 id */
 export function resolveStrategyPath(arg) {
   if (/^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$/.test(arg)) {
-    const p = [resolve(arg), resolve(KIT_DIR, arg), resolve(KIT_DIR, `${arg}.js`), resolve(ROOT, 'strategies', arg), resolve(ROOT, 'strategies', `${arg}.js`)]
+    const p = [resolve(arg), resolve(KIT_DIR, arg), resolve(KIT_DIR, `${arg}.js`), resolve(KIT_DIR, 'samples', arg), resolve(KIT_DIR, 'samples', `${arg}.js`), resolve(ROOT, 'strategies', arg), resolve(ROOT, 'strategies', `${arg}.js`)]
       .find((x) => existsSync(x));
     if (p) return p;
   }
   const p = [resolve(arg), resolve(KIT_DIR, arg)].find((x) => existsSync(x));
   return p || resolve(arg);
+}
+
+/**
+ * 按队伍槽位登记策略，返回 { registry, ids } 交给 Match。
+ * 注册表以 id 为键，所以两份 id 相同的文件（自博弈 a.js vs a.js；或复制出来忘改 id 的两个版本）
+ * 直接 new Map([[id, a], [id, b]]) 会互相覆盖——队伍 0 会静默跑对手的代码。这里给第 2 份起加 #2、#3 后缀，
+ * 引擎事件里的 strategy 名仍然是策略自己声明的 id，不受影响。
+ * @param {object[]} specs 每个队伍槽位要用的策略对象（顺序 = 队伍号）
+ */
+export function lineupRegistry(specs) {
+  const registry = new Map(), ids = [], seen = new Map();
+  for (const s of specs) {
+    const n = seen.get(s.id) || 0;
+    seen.set(s.id, n + 1);
+    const key = n ? `${s.id}#${n + 1}` : s.id;
+    registry.set(key, s);
+    ids.push(key);
+  }
+  return { registry, ids };
+}
+
+/** 解析一个对手引用（id / 文件名 / 路径，strategies/ 或 strategy-kit/ 里都行）并加载 */
+export async function loadOpponent(ref) {
+  return loadStrategySpec(resolveStrategyPath(String(ref)), { quiet: true });
 }
 
 /** L0 静态检查：零 import、无禁用项 */
@@ -88,9 +112,8 @@ export function staticCheck(code) {
 /** 跑一组对局（被测策略为红队），返回统计 */
 export async function runMatchup(cand0, oppId, { games = 20, rounds = 3, seed = 'standard', quiet = true, verbose = false } = {}) {
   const cand = timed(cand0);                                          // 候选策略计时（decide 毫秒）
-  const opp = await loadStrategySpec(oppId, { quiet });
-  const registry = new Map([[cand.id, cand], [opp.id, opp]]);
-  const ids = [cand.id, opp.id];
+  const opp = await loadOpponent(oppId);
+  const { registry, ids } = lineupRegistry([cand, opp]);              // 按槽位登记：同 id 的两份文件互不覆盖
   const s = { opp: oppId, games, wins: 0, draws: 0, losses: 0, exceptions: 0, exceptionCount: 0, timeouts: 0, rounds: 0, kills: 0, deaths: 0, shots: 0, hits: 0, hpLeft: 0, errorSamples: [], perGame: [] };
   for (let i = 0; i < games; i++) {
     const match = new Match(() => ({ teams: 2, strategyIds: ids, rounds, seed: `${seed}-${oppId}-${i}` }), registry);
@@ -128,7 +151,7 @@ export async function runMatchup(cand0, oppId, { games = 20, rounds = 3, seed = 
 }
 
 /**
- * 多方混战：候选 + (teams-1) 个官方策略同场，候选按场次轮换出生位（消除位置偏差）。
+ * 多方混战：候选 + (teams-1) 个对手同场（默认官方三策略；--vs 可换成任意策略），候选按场次轮换出生位（消除位置偏差）。
  * 每回合给候选排名次：全歼 → 冠军第 1，其余按被淘汰的先后倒序；超时 → 幸存者按剩余血量排（并列同名次），被淘汰者排在其后。
  * 夺冠 = 官方 winner 是候选；平局 = 超时且候选与最高血量并列（引擎未判胜者）；前二 = 名次 ≤ 2。
  */
@@ -136,13 +159,13 @@ export async function runMelee(cand0, { teams = 4, opponents = MELEE_LINEUP, gam
   if (teams < 3) throw new Error('混战至少 3 方');
   if (opponents.length !== teams - 1) throw new Error(`混战需要 teams-1 = ${teams - 1} 个对手，收到 ${opponents.length}`);
   const cand = timed(cand0);
-  const registry = new Map();
-  for (const o of opponents) registry.set(o, await loadStrategySpec(o, { quiet: true }));
-  registry.set(cand.id, cand);                               // 候选最后登记：即使它本身就是官方策略，计时的也是它
+  const oppSpecs = [];
+  for (const o of opponents) oppSpecs.push(await loadOpponent(o));
   const s = { teams, lineup: [cand.id, ...opponents], games, rounds: 0, wins: 0, draws: 0, losses: 0, top2: 0, rankSum: 0, survived: 0, exceptions: 0, exceptionCount: 0, timeouts: 0, kills: 0, deaths: 0, shots: 0, hits: 0, wallHits: 0, hpLeft: 0, errorSamples: [], perGame: [] };
   for (let i = 0; i < games; i++) {
     const slot = i % teams;                                   // 轮换出生位
-    const ids = [...opponents]; ids.splice(slot, 0, cand.id);
+    const specs = [...oppSpecs]; specs.splice(slot, 0, cand);   // 候选只占自己的槽位：即使它与某个对手是同一 id，计时的也只有它
+    const { registry, ids } = lineupRegistry(specs);
     const match = new Match(() => ({ teams, strategyIds: ids, rounds, seed: `${seed}-melee-${i}` }), registry);
     let killOrder = [], gameRanks = [];
     match.onEvent = (ev) => {
@@ -196,33 +219,48 @@ export async function runMelee(cand0, { teams = 4, opponents = MELEE_LINEUP, gam
   return s;
 }
 
-/** 完整评估：L0 + 三个对手（1v1，默认）或 4 方混战（teams ≥ 3）。返回 { compliant, problems, id, name, results, score, level, ... } */
-export async function evaluate(cand, { games = 20, seed = 'standard', verbose = false, teams = 2 } = {}) {
-  const out = { id: cand.id, name: cand.name, file: cand.source, params: cand.params ?? {}, games, seed, teams, compliant: false, problems: [], results: {}, score: 0, level: 0, levelName: LEVEL_NAMES[0], exceptions: 0, exceptionCount: 0, errorSamples: [], decideMs: { calls: 0, avgMs: 0, maxMs: 0 }, needs: {} };
+/**
+ * 完整评估：L0 + 三个官方对手（1v1，默认）或 N 方混战（teams ≥ 3），给出标准分与等级。
+ * vs = [对手…] 时为**自定义对手模式**：对手可以是任何策略（id / 文件 / strategy-kit 里的文件），
+ * 1v1 分数 = 对各对手胜率的等权平均（平局记半胜），混战分数仍是名次制；但两者都**不评级、不与标准分可比**
+ * （阈值是按官方三策略标定的）。返回 { compliant, problems, id, name, vs, results, score, level, ... }
+ */
+export async function evaluate(cand, { games = 20, seed = 'standard', verbose = false, teams = 2, vs = null } = {}) {
+  const custom = Array.isArray(vs) && vs.length > 0;
+  const out = { id: cand.id, name: cand.name, file: cand.source, params: cand.params ?? {}, games, seed, teams, vs: custom ? [...new Set(vs)] : null, compliant: false, problems: [], results: {}, score: 0, level: 0, levelName: LEVEL_NAMES[0], exceptions: 0, exceptionCount: 0, errorSamples: [], decideMs: { calls: 0, avgMs: 0, maxMs: 0 }, needs: {} };
   const problems = staticCheck(readFileSync(cand.source, 'utf8'));
   if (problems.length) { out.problems = problems; return out; }
-  if (teams >= 3) return evaluateMelee(cand, out, { teams, games, seed, verbose });
+  if (teams >= 3) return evaluateMelee(cand, out, { teams, games, seed, verbose, opponents: out.vs ?? MELEE_LINEUP });
+  const oppRefs = out.vs ?? OPPONENTS;
   // 试运行 1 回合
-  const dry = await runMatchup(cand, 'example', { games: 1, rounds: 1, seed: `${seed}-dry` });
+  const dry = await runMatchup(cand, oppRefs[0], { games: 1, rounds: 1, seed: `${seed}-dry` });
   if (dry.exceptions) { out.problems = [errSummary(dry.exceptions, dry.exceptionCount)]; out.exceptions += dry.exceptions; out.exceptionCount += dry.exceptionCount; out.errorSamples = dry.errorSamples; out.decideMs = dry.decideMs; return out; }
   out.compliant = true;
   let calls = 0, total = 0;
-  for (const oppId of OPPONENTS) {
-    out.results[oppId] = await runMatchup(cand, oppId, { games, seed, verbose });
-    out.exceptions += out.results[oppId].exceptions;
-    out.exceptionCount += out.results[oppId].exceptionCount;
-    out.errorSamples.push(...out.results[oppId].errorSamples);
-    const d = out.results[oppId].decideMs;
+  for (const oppRef of oppRefs) {
+    out.results[oppRef] = await runMatchup(cand, oppRef, { games, seed, verbose });
+    out.exceptions += out.results[oppRef].exceptions;
+    out.exceptionCount += out.results[oppRef].exceptionCount;
+    out.errorSamples.push(...out.results[oppRef].errorSamples);
+    const d = out.results[oppRef].decideMs;
     out.decideMs.maxMs = Math.max(out.decideMs.maxMs, d.maxMs); calls += d.calls; total += d.avgMs * d.calls;
   }
   out.errorSamples = out.errorSamples.slice(0, 3);
   out.decideMs.calls = calls; out.decideMs.avgMs = calls ? r3(total / calls) : 0;
-  const need = (f) => Math.ceil(games * f);
-  out.needs = { l1ex: need(T.l1ex), l2ex: need(T.l2ex), l2demo: need(T.l2demo), l3: need(T.l3) };
   if (out.exceptions) {
     out.problems = [`${errSummary(out.exceptions, out.exceptionCount)}——先修再谈分数${out.errorSamples.length ? '：' + out.errorSamples.join('；') : ''}`];
     out.score = 0; out.level = 0; out.levelName = '策略异常'; return out;
   }
+  if (custom) {
+    const list = Object.values(out.results);
+    const totalRounds = list.reduce((a, o) => a + o.rounds, 0), totalTimeouts = list.reduce((a, o) => a + o.timeouts, 0);
+    out.timeoutRate = totalRounds ? totalTimeouts / totalRounds : 0;
+    out.score = Math.round(100 * (list.reduce((a, o) => a + o.winRate, 0) / list.length) * 10) / 10;
+    out.level = null; out.levelName = '自定义对手（不评级）';
+    return out;
+  }
+  const need = (f) => Math.ceil(games * f);
+  out.needs = { l1ex: need(T.l1ex), l2ex: need(T.l2ex), l2demo: need(T.l2demo), l3: need(T.l3) };
   out.score = Math.round(100 * OPPONENTS.reduce((acc, o) => acc + OPPONENT_WEIGHTS[o] * out.results[o].winRate, 0) * 10) / 10;
   const r = out.results, ex = r.example, at = r['demo-attack'], df = r['demo-defense'];
   const totalRounds = ex.rounds + at.rounds + df.rounds, totalTimeouts = ex.timeouts + at.timeouts + df.timeouts;
@@ -235,17 +273,18 @@ export async function evaluate(cand, { games = 20, seed = 'standard', verbose = 
   return out;
 }
 
-/** 混战评估：试运行 1 回合 → 正式 N 场；等级按 T_MELEE */
-async function evaluateMelee(cand, out, { teams, games, seed, verbose }) {
-  const dry = await runMelee(cand, { teams, games: 1, rounds: 1, seed: `${seed}-dry` });
+/** 混战评估：试运行 1 回合 → 正式 N 场；等级按 T_MELEE（自定义对手时不评级） */
+async function evaluateMelee(cand, out, { teams, games, seed, verbose, opponents = MELEE_LINEUP }) {
+  const dry = await runMelee(cand, { teams, opponents, games: 1, rounds: 1, seed: `${seed}-dry` });
   if (dry.exceptions) { out.problems = [errSummary(dry.exceptions, dry.exceptionCount)]; out.exceptions = dry.exceptions; out.exceptionCount = dry.exceptionCount; out.errorSamples = dry.errorSamples; out.decideMs = dry.decideMs; return out; }
   out.compliant = true;
-  const m = await runMelee(cand, { teams, games, seed, verbose });
+  const m = await runMelee(cand, { teams, opponents, games, seed, verbose });
   out.melee = m; out.results = { melee: m };
   out.exceptions = m.exceptions; out.exceptionCount = m.exceptionCount; out.errorSamples = m.errorSamples.slice(0, 3); out.decideMs = m.decideMs; out.timeoutRate = m.timeoutRate;
-  out.needs = { l1: T_MELEE.l1, l2: T_MELEE.l2, l3: T_MELEE.l3, timeoutRate: T_MELEE.timeoutRate };
   if (out.exceptions) { out.problems = [`${errSummary(out.exceptions, out.exceptionCount)}——先修再谈分数${out.errorSamples.length ? '：' + out.errorSamples.join('；') : ''}`]; out.score = 0; out.level = 0; out.levelName = '策略异常'; return out; }
   out.score = m.score;
+  if (out.vs) { out.level = null; out.levelName = '自定义对手（不评级）'; out.needs = {}; return out; }
+  out.needs = { l1: T_MELEE.l1, l2: T_MELEE.l2, l3: T_MELEE.l3, timeoutRate: T_MELEE.timeoutRate };
   const l1 = out.score >= T_MELEE.l1 && out.timeoutRate <= T_MELEE.timeoutRate;
   const l2 = l1 && out.score >= T_MELEE.l2;
   const l3 = l2 && out.score >= T_MELEE.l3;
@@ -261,20 +300,27 @@ export async function bench(cand, oppId, { games = 10, seed = 'dev' } = {}) {
 
 export { r3 };
 
-/** 两个策略直接对打（a 为红队） */
-export async function duel(a, b, { games = 20, seed = 'duel' } = {}) {
-  const registry = new Map([[a.id, a], [b.id, b]]);
-  const ids = [a.id, b.id];
-  const s = { games, winsA: 0, draws: 0, winsB: 0, exceptionsA: 0, exceptionsB: 0 };
+/**
+ * 两个策略直接对打：逐场轮换红蓝方（第 1 场 a 为红队），同种子可复现。同一个文件可以和自己打（每辆坦克各自 create，互不共享状态）。
+ * 返回 { games, rounds, winsA, draws, winsB, winRateA（平局记半胜）, timeouts, killsA, killsB, exceptionsA, exceptionsB }
+ */
+export async function duel(a, b, { games = 20, seed = 'duel', rounds = 3 } = {}) {
+  const s = { games, rounds, winsA: 0, draws: 0, winsB: 0, timeouts: 0, killsA: 0, killsB: 0, exceptionsA: 0, exceptionsB: 0 };
   for (let i = 0; i < games; i++) {
-    const match = new Match(() => ({ teams: 2, strategyIds: ids, rounds: 3, seed: `${seed}-${i}` }), registry);
-    match.onEvent = (ev) => { if (ev.type === 'error') { if (ev.team === 0) s.exceptionsA++; else s.exceptionsB++; } };
+    const teamA = i % 2;                                       // 轮换红蓝方，抵消出生位偏差
+    const { registry, ids } = lineupRegistry(teamA ? [b, a] : [a, b]);
+    const match = new Match(() => ({ teams: 2, strategyIds: ids, rounds, seed: `${seed}-${i}` }), registry);
+    match.onEvent = (ev) => {
+      if (ev.type === 'error') { if (ev.team === teamA) s.exceptionsA++; else s.exceptionsB++; }
+      if (ev.type === 'roundEnd' && ev.reason === 'timeout') s.timeouts++;
+    };
     match.start();
     let steps = 0;
     const maxSteps = Math.round((CONFIG.round.timeLimit + CONFIG.round.countdown + 3.2 + 4) * rounds * 60) + 600;
     while (match.phase !== 'matchOver' && steps++ < maxSteps) match.step(STEP);
-    const sa = match.scores[0], sb = match.scores[1];
+    const sa = match.scores[teamA], sb = match.scores[1 - teamA];
     if (sa > sb) s.winsA++; else if (sa < sb) s.winsB++; else s.draws++;
+    s.killsA += match.kills[teamA]; s.killsB += match.kills[1 - teamA];
   }
   s.winRateA = (s.winsA + 0.5 * s.draws) / games;
   return s;

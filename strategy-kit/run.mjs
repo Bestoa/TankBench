@@ -4,7 +4,7 @@
 // 这是 headless 下最快的自调试方式。要看逐帧真值和死因，用 record.mjs + analyze.mjs（见 RECORDING.md）。
 //
 // 用法：node strategy-kit/run.mjs <策略文件或id> [选项]
-//   --vs <x>        对手（默认 example；strategies/ 里的 id 或 strategy-kit/ 里的文件名）
+//   --vs <x>        对手（默认 example；strategies/ 里的 id 或 strategy-kit/ 里的文件名）。同一个文件也可以和自己打（各队大脑独立）
 //   --teams N       阵营数 2~8（默认 2，候选为红队 = 队伍 0）
 //   --rounds N      每场回合数（默认 1）
 //   --seed S        地图种子（默认随机；同种子同策略可复现）
@@ -15,36 +15,39 @@
 // 退出码：0 正常；1 战报有错误（抛异常 / cmd 或 api 参数含非有限数 / rng 区间写反）；2 无法加载
 import { Match } from '../src/engine/match.js';
 import { CONFIG } from '../src/engine/config.js';
-import { STEP, loadStrategySpec, resolveStrategyPath, timed, timingSummary, firstUserFrame } from './lib/eval.mjs';
+import { STEP, loadStrategySpec, resolveStrategyPath, timed, timingSummary, firstUserFrame, lineupRegistry } from './lib/eval.mjs';
+import { parseArgs } from './lib/args.mjs';
 
 const argv = process.argv.slice(2);
-const fileArg = argv.find((a) => !a.startsWith('--'));
-const opt = (name, def) => { const i = argv.indexOf(`--${name}`); return i >= 0 && argv[i + 1] !== undefined ? argv[i + 1] : def; };
+const { opts, files } = parseArgs(argv, { value: ['vs', 'teams', 'rounds', 'seed', 'team', 'max-log'], bool: ['json', 'no-map'] });
+const opt = (name, def) => (opts[name] === undefined ? def : opts[name]);
+const fileArg = files[0];
 const USAGE = '用法: node strategy-kit/run.mjs <策略文件或id> [--vs 对手] [--teams N] [--rounds N] [--seed S] [--team N|all] [--max-log N] [--no-map] [--json]';
 if (!fileArg) { console.log(USAGE); process.exit(2); }
-const json = argv.includes('--json');
+const json = !!opt('json', false);
 const teams = Math.min(8, Math.max(2, Math.round(Number(opt('teams', 2))) || 2));
 const rounds = Math.max(1, Math.round(Number(opt('rounds', 1))) || 1);
-const teamArg = opt('team', '0');
+const teamArg = String(opt('team', '0'));
 const showTeam = teamArg === 'all' ? () => true : (t) => t === Number(teamArg);
 const maxLog = Math.max(1, Math.round(Number(opt('max-log', 300))) || 300);
-const printMap = !argv.includes('--no-map');
+const printMap = !opt('no-map', false);
 const out = json ? () => {} : console.log;
 
 let cand, opp;
 try {
   cand = timed(await loadStrategySpec(resolveStrategyPath(fileArg), { quiet: true }));   // 候选策略计时
-  opp = await loadStrategySpec(resolveStrategyPath(String(opt('vs', 'example'))), { quiet: true });
+  const vsArg = opt('vs', 'example');
+  opp = await loadStrategySpec(resolveStrategyPath(vsArg === true ? 'example' : String(vsArg)), { quiet: true });
 } catch (e) { console.log('加载失败：' + ((e && e.message) || e)); process.exit(2); }
 
-const ids = Array.from({ length: teams }, (_, i) => (i === 0 ? cand.id : opp.id));
-const registry = new Map([[cand.id, cand], [opp.id, opp]]);
+// 按队伍槽位登记：候选 = 队伍 0，其余都是对手；同 id 的两份文件互不覆盖
+const slotSpecs = Array.from({ length: teams }, (_, i) => (i === 0 ? cand : opp));
+const { registry, ids } = lineupRegistry(slotSpecs);
 const seed = String(opt('seed', null) || `run-${Math.random().toString(36).slice(2, 8)}`);
 const match = new Match(() => ({ teams, strategyIds: ids, rounds, seed }), registry);
 
 const f2 = (v) => (typeof v === 'number' && Number.isFinite(v) ? Math.round(v * 100) / 100 : v);
 const names = Array.from({ length: teams }, (_, i) => `${CONFIG.teams[i]}(队伍${i})`);
-const stratName = (id) => (id === cand.id ? cand.name : opp.name);
 
 // ---- 日志 / 异常的合并与限流（按队伍）----
 const logs = [], errors = [];
@@ -130,7 +133,7 @@ match.onEvent = (ev) => {
 };
 
 out(`策略 ${cand.id}（${cand.name}）  vs  ${opp.id}（${opp.name}）  ${teams} 方  ${rounds} 回合  seed=${seed}`);
-out(`队伍：${ids.map((id, i) => `${names[i]} ${id}`).join(' | ')}   （只显示 ${teamArg === 'all' ? '全部队伍' : names[Number(teamArg)]} 的 log / 异常）`);
+out(`队伍：${slotSpecs.map((s, i) => `${names[i]} ${s.id}`).join(' | ')}   （只显示 ${teamArg === 'all' ? '全部队伍' : names[Number(teamArg)]} 的 log / 异常）`);
 match.start();
 let steps = 0;
 const maxSteps = Math.round((CONFIG.round.timeLimit + CONFIG.round.countdown + 3.2 + 4) * rounds * 60) + 600;

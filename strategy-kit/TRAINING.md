@@ -22,8 +22,9 @@ node check.mjs mybot.js                                          # 定级用：�
 
 | 字段 | 含义 |
 | --- | --- |
-| `score` | **0~100，越大越好**：`0.4×对示例胜率 + 0.3×对进攻 + 0.3×对防守`，平局记半胜；不合规或异常时为 0 |
-| `level` / `levelName` | 0 不合规 / 1 可用 / 2 良好 / 3 优秀（阈值见 `STRATEGY_STANDARD.md`） |
+| `score` | **0~100，越大越好**：`0.4×对示例胜率 + 0.3×对进攻 + 0.3×对防守`，平局记半胜；不合规或异常时为 0。`--vs` 自定义对手模式下 = 对各对手胜率的等权平均（不与标准分可比） |
+| `level` / `levelName` | 0 不合规 / 1 可用 / 2 良好 / 3 优秀（阈值见 `STRATEGY_STANDARD.md`）；`--vs` 模式下恒为 `null`（不评级） |
+| `vs` | `null` = 标准模式（对手为官方三策略）；`["a","b"]` = 自定义对手模式（见 2c 节） |
 | `compliant` / `problems` | L0 是否通过；未通过的原因 |
 | `results.<对手>.wins/draws/losses` | 场次结果 |
 | `results.<对手>.winRate` | (胜 + 0.5×平) / 场次 |
@@ -56,22 +57,45 @@ node check.mjs mybot.js                                          # 定级用：�
 5. **防过拟合**：迭代用 `--seed dev`，每 5~10 轮用 `--seed holdout` 复核一次；两套种子都提升才算真提升。**不要针对具体地图硬编码。**
 6. **版本管理**：保留 `versions/mybot.v3.js` 这样的快照，用 `rank.mjs` 在**同一组种子**下横向比较：
    ```bash
-   node rank.mjs versions/mybot.v3.js versions/mybot.v4.js mybot.js --seed dev --games 20
-   node rank.mjs --duel versions/mybot.v3.js mybot.js --games 20        # 直接对打确认
+   node rank.mjs versions/mybot.v3.js versions/mybot.v4.js mybot.js --seed dev --games 20      # 对同一组对手排名
+   node rank.mjs --duel versions/mybot.v3.js mybot.js --games 20                              # 直接对打确认（逐场轮换红蓝方）
+   node rank.mjs --round-robin versions/mybot.v1.js versions/mybot.v2.js mybot.js --games 20   # 自博弈梯子（见 2c 节）
+   node rank.mjs mybot.js --vs demo-attack,demo-defense --seed dev                            # 换对手：任意策略（id / 文件）
    ```
 7. **定级**：觉得稳定后用默认标准种子跑 `node check.mjs mybot.js`；达到目标再 `--install`。
 8. **停止条件**：连续 5 轮无提升，或已达到「优秀」。
 
+### 2c. 指定对手与自博弈（和自己的版本训练）
+
+对手不再只能是官方三策略。`check.mjs` / `rank.mjs` / `sweep.mjs` 都接受 `--vs <a,b,…>`（`run.mjs` / `record.mjs` 本来就有 `--vs`），对手可以是 `strategies/` 里的 id、`strategy-kit/` 里的文件、`samples/kit-verify` 这样的参考策略，或你自己的历史版本：
+
+```bash
+node strategy-kit/check.mjs mybot.js --vs demo-attack,versions/mybot.v2.js --seed dev --games 10   # 1v1：对每个对手各打 N 场
+node strategy-kit/check.mjs mybot.js --teams 4 --vs demo-attack,demo-defense,kit-verify --seed dev  # 自定义混战阵容（需正好 teams−1 个）
+node strategy-kit/rank.mjs --round-robin versions/mybot.v1.js versions/mybot.v2.js versions/mybot.v3.js mybot.js --games 20
+```
+
+- **`--vs` 模式**：`score` = 对各对手胜率的等权平均（平局记半胜；混战仍是名次制），`level = null`。**不评级、不与标准分可比**——阈值是按官方三策略标定的。`--log` 的历史按对手组分开记录，只和同一组对手的历史比。
+- **`--round-robin`**：列表里每两个策略都对打一遍（同种子、逐场轮换红蓝方），输出两两胜率矩阵（行对列）和按平均胜率的排名；退出码 1 表示某一对里有策略异常。n 个策略 = n(n−1)/2 对，4 个约 1 分钟。
+- **公平性**：每辆坦克各自 `create()`，同一个文件可以和自己打；两份文件 `id` 相同也互不覆盖（按队伍槽位登记）。出生点按镜像格布置、各方到圈心等距（此前偶数尺寸地图上有一方近 1 格，纯耗血局必输；已修）。`--duel` / `--round-robin` 还会逐场轮换红蓝方。
+
+怎么用才有效：
+
+1. **梯子**：新版本先用 `--round-robin` 和最近 2~3 个版本比，平均胜率没超过旧版本（差距 < ±11 个百分点算并列）就不必再跑标准检查。
+2. **针对性**：把最怕的那个对手（某个版本、`kit-verify`、或 `demo-defense` 这种克制型）单独放进 `--vs`，用 `sweep.mjs --vs` 扫参数。
+3. **历史对手池**：`--vs versions/mybot.v1.js,versions/mybot.v2.js,versions/mybot.v3.js`——新版本要对"过去的自己"整体不退步，这比只和最新版比更稳（防止循环克制：A 胜 B、B 胜 C、C 胜 A）。
+4. **别只和自己打**：自博弈会过拟合成"只会打自己"，标准分（官方三策略）必须仍过「良好」——每 5 轮用 `node strategy-kit/check.mjs mybot.js --seed holdout`（不带 `--vs`）复核一次；两组分数都升才算真提升。
+
 ### 2b. 第二个目标：4 方混战（`--teams 4`）
 
-1v1 分只说明单挑能力。页面默认是 4 方混战，规则不同（地图 36×36、出生点四等分、超时按存活坦克平均血量判胜）、对手行为也不同（官方策略的"残局"条件 `aliveTeams ≤ 2` 在 1v1 里恒成立，混战里才是真残局）。实测：一个 1v1「优秀」的 AI 策略在混战里只有 41 / 38 分，**低于示例（40）和进攻 Demo（48）**——击杀多但死得早。
+1v1 分只说明单挑能力。页面默认是 4 方混战，规则不同（地图 36×36、出生点四等分、超时按存活坦克平均血量判胜）、对手行为也不同（官方策略的"残局"条件 `aliveTeams ≤ 2` 在 1v1 里恒成立，混战里才是真残局）。实测：参考策略 `kit-verify` 1v1「良好」（≈ 79），在混战里只有 43 / 42 分——**和示例（42）一个水平，低于两个 Demo（52~58）**——击杀多但死得早。
 
 ```bash
 node strategy-kit/check.mjs mybot.js --teams 4 --json --seed dev --games 20 --log    # 混战分 = 100×(4−平均名次)/3，随机 ≈ 50
 node strategy-kit/sweep.mjs mybot.js --teams 4 --variants '{"基线":{},"保守":{"noDodgeDist":3}}' --seed dev
 ```
 
-阈值：可用 ≥ 45、良好 ≥ 55、优秀 ≥ 65（官方基线 example ≈ 40、demo-attack ≈ 48、demo-defense ≈ 67）。两个模式各自记录历史（`teams` 字段），**两边都过「良好」才算真正的良好**。混战里常见的问题：目标选择（`nearest(enemies)` 未必该打）、多方向来袭只躲得了一颗、循声走进别人的战场、"不让别人互耗"地到处追人。调试仍用 `run.mjs --teams 4` / `record.mjs --teams 4` + `analyze.mjs`。
+阈值：可用 ≥ 45、良好 ≥ 55、优秀 ≥ 65（官方基线 example ≈ 42、demo-attack ≈ 52~58、demo-defense ≈ 49~57）。两个模式各自记录历史（`teams` 字段），**两边都过「良好」才算真正的良好**。混战里常见的问题：目标选择（`nearest(enemies)` 未必该打）、多方向来袭只躲得了一颗、循声走进别人的战场、"不让别人互耗"地到处追人。调试仍用 `run.mjs --teams 4` / `record.mjs --teams 4` + `analyze.mjs`。
 
 **锁圈**：回合 180 s；40 s 后圈每 10 s 向中心收一步（160 s 收到半径 5 格），圈外每秒掉 6 血。死亡报告里"击杀者：锁圈"表示圈外耗血致死——用 `api.zoneAvoid`（官方策略都是一行接入的）；`obs.zone.nextT` 是下一步开始时刻，提前 8 秒动身；固守边缘死角的打法在锁圈下必败（`api.defensiveSpot` 已优先选圈心附近的阵地）。
 
@@ -83,6 +107,7 @@ score 的统计涨落（1 个标准差）大约是：
 | --- | --- | --- | --- |
 | 1v1 score 涨落 | ±9 分 | ±6 分 | ±4.5 分 |
 | 混战 score 涨落（`--teams 4`） | ±5 分 | ±3~4 分 | ±2.5 分 |
+| 直接对打胜率涨落（`--duel` / `--round-robin`，按二项分布估） | ±15 个百分点 | ±11 | ±8 |
 
 同一种子下两个版本的差值 < 这些数字，基本是噪声；要可靠区分，用 `--games 40` 或换两组种子复核。
 
@@ -94,6 +119,8 @@ score 的统计涨落（1 个标准差）大约是：
 | `check.mjs --games 10` | ≈ 5 s |
 | `check.mjs`（默认 20 场） | ≈ 10 s |
 | `check.mjs --games 40` | ≈ 20 s |
+| `rank.mjs --duel a b --games 20` | ≈ 10 s |
+| `rank.mjs --round-robin`（n 个策略） | n(n−1)/2 对 × ≈ 10 s：3 个 ≈ 30 s，4 个 ≈ 60 s |
 
 （回合虽放宽到 180 s，但锁圈让对局平均 50~60 s 就结束，评估耗时和以前一样。）
 
