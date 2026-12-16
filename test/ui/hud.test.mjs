@@ -457,3 +457,44 @@ test('resetLabels + update：标签按视图换算位置，显示策略名与 de
   hud.update(match, view, { ...state, labels: false });
   assert.equal(L.el.style.display, 'none', '关闭标签层');
 });
+
+// 回归：td 不能 display:flex。以前 `td:first-child` 与 `.hp` 都是 flex 容器 → 它们不再是表格单元格，
+// 浏览器把相邻的非单元格并进同一个匿名单元格，击杀/胜场整体左移一列、和表头对不上。
+test('记分板：每行 4 个 td，横排内容放在单元格内部的容器里；style.css 没有把 th/td 设成 flex/grid', async () => {
+  const { hud } = setup();
+  hud.setStrategies([{ id: 'a', name: 'A' }, { id: 'b', name: 'B' }]);
+  hud.teams = 4;
+  const { world } = liveMatch();
+  for (const build of [() => hud.buildIdleScoreboard(), () => hud.buildScoreboard(world)]) {
+    build();
+    const table = $(hud, 'score-table');
+    const ths = table.children[0].children[0].children;
+    assert.deepEqual(ths.map((t) => [t.textContent, t.className]), [['阵营 / 策略', ''], ['血量', ''], ['击杀', 'n'], ['胜场', 'n']], '表头 4 列');
+    for (const tr of table.children[1].children) {
+      const tds = tr.children;
+      assert.equal(tds.length, 4, '数据行也必须是 4 个 td（阵营/策略、血量、击杀、胜场）');
+      assert.deepEqual(tds.map((t) => t.tagName), ['TD', 'TD', 'TD', 'TD']);
+      const who = tds[0].children[0];
+      assert.equal(who.className, 'who', '首列：横排容器在 td 里面，td 本身保持 table-cell');
+      assert.deepEqual(who.children.map((c) => c.className), ['dot', 'tm']);
+      assert.equal(tds[1].className, 'hp');
+      const hpIn = tds[1].children[0];
+      assert.equal(hpIn.className, 'hp-in', '血量列：横排容器在 td 里面');
+      assert.deepEqual(hpIn.children.map((c) => [c.tagName, c.className]), [['DIV', 'bar'], ['SPAN', '']]);
+      assert.deepEqual([tds[2].className, tds[3].className], ['n', 'n'], '击杀/胜场右对齐数值列');
+    }
+  }
+  // CSS 守卫：任何 th/td 选择器都不能 display:flex / grid
+  const { readFileSync } = await import('node:fs');
+  const css = readFileSync(new URL('../../style.css', import.meta.url), 'utf8');
+  for (const [, sel, body] of css.matchAll(/([^{}]+)\{([^}]*)\}/g)) {
+    if (!/display\s*:\s*(flex|grid)\b/.test(body)) continue;
+    assert.ok(!/(^|[\s,>+~])(td|th)(\b|[:.])/i.test(sel), `选择器 "${sel.trim()}" 把 th/td 设成了 flex/grid，会破坏表格列对齐`);
+  }
+  assert.match(css, /\.who\s*\{\s*display:\s*flex/, '.who 容器负责首列横排');
+  assert.match(css, /\.hp-in\s*\{\s*display:\s*flex/, '.hp-in 容器负责血量列横排');
+  assert.doesNotMatch(css, /(?:^|[\s,}])\.hp\s*\{[^}]*display\s*:\s*(?:flex|grid)/m, '.hp 用在 td 上，不能再把它设成 flex 容器');
+  // 血条不能缩成一小截：血量列吃掉剩余宽度 + 血条有最小宽度
+  assert.match(css, /#score-table td\.hp\s*\{[^}]*width:\s*100%/, '血量列应吃掉表格剩余宽度');
+  assert.match(css, /\.hp \.bar\s*\{[^}]*min-width:\s*\d+px/, '血条应有最小宽度');
+});

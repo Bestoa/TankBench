@@ -5,6 +5,7 @@
 import { spawn } from 'node:child_process';
 import { writeFileSync, mkdirSync, readFileSync } from 'node:fs';
 import { dirname } from 'node:path';
+import http from 'node:http';
 
 const IDLE = !!process.env.IDLE;
 const url = process.argv[2] || (IDLE ? 'http://127.0.0.1:8080/index.html' : 'http://127.0.0.1:8080/index.html?autostart=1');
@@ -36,7 +37,24 @@ async function getWs() {
 }
 
 let failed = 0;
+/** 先确认页面能访问：服务没起时 Chrome 会打开错误页，后面的状态检查只会得到 "Cannot read properties of undefined (reading 'gpu')" 这种看不懂的报错 */
+function probe(u) {
+  return new Promise((res) => {
+    let req;
+    try { req = http.get(u, (r) => { r.resume(); res(r.statusCode || 0); }); }
+    catch { res(0); return; }
+    req.setTimeout(3000, () => { req.destroy(); res(0); });
+    req.on('error', () => res(0));
+  });
+}
 try {
+  if (/^https?:/.test(url)) {
+    const code = await probe(url);
+    if (!code) {
+      console.error(`无法访问 ${url}：页面服务没有在跑。先执行 npm start（或 node server.mjs 8080），再重试本脚本。`);
+      process.exit(3);
+    }
+  }
   const wsUrl = await getWs();
   const ws = new WebSocket(wsUrl);
   await new Promise((res, rej) => { ws.onopen = res; ws.onerror = rej; });
@@ -51,6 +69,9 @@ try {
   const send = (method, params = {}) => new Promise((res) => { const i = ++id; pending.set(i, res); ws.send(JSON.stringify({ id: i, method, params })); });
   const evalJs = async (expression) => {
     const r = await send('Runtime.evaluate', { expression, returnByValue: true });
+    if (r.result?.exceptionDetails) {
+      throw new Error('页面脚本抛出异常：' + (r.result.exceptionDetails.exception?.description || r.result.exceptionDetails.text || '未知错误'));
+    }
     return r.result?.result?.value;
   };
 
@@ -119,6 +140,7 @@ try {
     };
   })()`);
   console.log(JSON.stringify(status, null, 2));
+  if (!status || typeof status !== 'object') throw new Error('取不到页面状态：页面没有正常加载（再跑一次并看上面的 问题 列表，或手动打开 ' + url + ' 看控制台）');
 
   // 控制台与异常
   const problems = [];

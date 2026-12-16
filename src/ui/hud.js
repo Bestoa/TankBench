@@ -295,8 +295,10 @@ export class HUD {
       const tr = this.doc.createElement('tr');
       const sid = this.strategyIds[i];
       const sname = this.strategies.find((s) => s.id === sid)?.name ?? '（未选择）';
-      tr.innerHTML = `<td><span class="dot" style="--c:${css(CONFIG.colors[i])}"></span><div class="tm"><b>${CONFIG.teams[i]}</b><small>${esc(sname)}</small></div></td>
-        <td class="hp"><div class="bar"><i></i></div><span>—</span></td><td class="n">—</td><td class="n">—</td>`;
+      // 注意：td 本身不能 display:flex（否则它不再是表格单元格，浏览器会把相邻的非单元格并进一个匿名单元格，整行列错位）。
+      // 需要横排的内容都包在 td 里面的容器里（.who / .hp-in）。
+      tr.innerHTML = `<td><div class="who"><span class="dot" style="--c:${css(CONFIG.colors[i])}"></span><div class="tm"><b>${CONFIG.teams[i]}</b><small>${esc(sname)}</small></div></div></td>
+        <td class="hp"><div class="hp-in"><div class="bar"><i></i></div><span>—</span></div></td><td class="n">—</td><td class="n">—</td>`;
       tbody.appendChild(tr);
     }
     table.append(thead, tbody);
@@ -312,8 +314,8 @@ export class HUD {
     const tbody = this.doc.createElement('tbody');
     for (const tm of world.teams) {
       const tr = this.doc.createElement('tr');
-      tr.innerHTML = `<td><span class="dot" style="--c:${css(tm.color)}"></span><div class="tm"><b>${tm.name}</b><small data-f="strat">${esc(tm.strategy.name)}</small></div></td>
-        <td class="hp"><div class="bar"><i></i></div><span data-f="hp">100</span></td>
+      tr.innerHTML = `<td><div class="who"><span class="dot" style="--c:${css(tm.color)}"></span><div class="tm"><b>${tm.name}</b><small data-f="strat">${esc(tm.strategy.name)}</small></div></div></td>
+        <td class="hp"><div class="hp-in"><div class="bar"><i></i></div><span data-f="hp">100</span></div></td>
         <td class="n" data-f="kills">0</td><td class="n" data-f="wins">0</td>`;
       tbody.appendChild(tr);
       this.rows.push(tr);

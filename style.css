@@ -60,7 +60,7 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
 }
 #left-col .panel { position: relative; pointer-events: auto; }
 #panel-controls { flex: none; }
-#panel-score { right: 16px; top: 16px; width: 300px; }
+#panel-score { right: 16px; top: 16px; width: 340px; }
 #panel-log { flex: 1; min-height: 110px; display: flex; flex-direction: column; overflow: hidden; }
 
 .row { display: flex; align-items: center; gap: 8px; margin: 6px 0; }
@@ -109,22 +109,26 @@ input#seed:focus { border-color: var(--accent); }
 #gpu-info.warn { color: #ffb347; }
 .keys { opacity: 0.8; }
 
-/* 记分板 */
+/* 记分板。注意：不要给 th/td 设 display:flex —— td 一旦不是 table-cell，浏览器会把相邻的非单元格并进同一个匿名单元格，整行列就错位了；
+   需要横排的内容放在单元格内部的容器里（.who / .hp-in） */
 #timer { font-size: 22px; font-weight: 600; letter-spacing: 1px; font-variant-numeric: tabular-nums; margin: 2px 0 8px; color: #cfe1ff; }
 #timer.urgent { color: #ff7b6b; }
 #score-table { width: 100%; border-collapse: collapse; }
+#score-table th, #score-table td.n { white-space: nowrap; }
 #score-table th { text-align: left; color: var(--muted); font-weight: 500; font-size: 10.5px; padding: 2px 4px; }
 #score-table th.n, #score-table td.n { text-align: right; font-variant-numeric: tabular-nums; }
 #score-table td { padding: 5px 4px; border-top: 1px solid var(--border); vertical-align: middle; }
-#score-table td:first-child { display: flex; align-items: center; gap: 8px; }
-#score-table .tm { display: flex; flex-direction: column; line-height: 1.2; }
+#score-table .who { display: flex; align-items: center; gap: 8px; min-width: 0; }
+#score-table .tm { display: flex; flex-direction: column; line-height: 1.2; min-width: 0; }
 #score-table .tm b { font-size: 12px; }
-#score-table .tm small { color: var(--muted); font-size: 10.5px; }
+#score-table .tm small { color: var(--muted); font-size: 10.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #score-table tr.dead td { opacity: 0.45; }
 #score-table tr.dead .tm b::after { content: " ☠"; color: #ff7b6b; }
 #score-table tr.lead td:first-child .dot { box-shadow: 0 0 0 2px rgba(255, 215, 100, 0.6), 0 0 10px var(--c); }
-.hp { display: flex; align-items: center; gap: 6px; }
-.hp .bar { flex: 1; height: 7px; background: rgba(255,255,255,0.08); border-radius: 4px; overflow: hidden; }
+/* 血量列吃掉表格剩余宽度（自动布局里 width:100% 的列 = 表宽 − 其它列的内容宽），血条才不会被挤成一小截 */
+#score-table td.hp { width: 100%; }
+.hp-in { display: flex; align-items: center; gap: 6px; }
+.hp .bar { flex: 1; min-width: 72px; height: 7px; background: rgba(255,255,255,0.08); border-radius: 4px; overflow: hidden; }
 .hp .bar i { display: block; height: 100%; width: 100%; border-radius: 4px; transition: width .12s linear; }
 .hp .bar i.ok { background: linear-gradient(90deg, #2fbf5a, #5be38a); }
 .hp .bar i.mid { background: linear-gradient(90deg, #e0a020, #ffd166); }
@@ -191,7 +195,7 @@ button.mini { font-size: 11px; padding: 3px 8px; }
 
 @media (max-width: 1100px) {
   #left-col { width: 270px; }
-  #panel-score { width: 270px; }
+  #panel-score { width: 290px; }
 }
 @media (max-width: 900px) {
   #left-col { width: 230px; }
