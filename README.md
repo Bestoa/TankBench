@@ -80,7 +80,8 @@ tank-battle/
 │  └─ manifest.json                官方策略清单（仅无自动发现的静态服务器使用）
 ├─ third-party/                     第三方策略，一个策略一个文件（页面自动扫描顶层 *.js，不递归子目录）
 │  ├─ dpv4-1flash1214.js            DP 训练出的策略（1v1 94.8、混战 75.0，均为「优秀」）
-│  └─ glmv5-4_1217.js               glm-5.4 训练出的「枪骑兵」（1v1 95.5、混战 69.4，均为「优秀」）
+│  ├─ glmv5-4_1217.js               glm-5.4 训练出的「枪骑兵」（1v1 95.5、混战 69.4，均为「优秀」）
+│  └─ kimiv3-1pro1217.js            kimi3.1pro 训练出的「猎影·Ares」（1v1 85.3、混战 71.7，均为「优秀」）
 │                                   ※ strategy-kit 的 list.mjs 不扫描这里、按 id 也解析不到：只读 kit 的 AI 看不到第三方策略，
 │                                     不会把它们纳入训练对手池（想针对它训练，显式传路径：--vs third-party/dpv4-1flash1214.js）
 ├─ server.mjs                      零依赖静态服务器 + 自动扫描 strategies/ 与 third-party/
