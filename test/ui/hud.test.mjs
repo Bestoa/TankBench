@@ -379,12 +379,14 @@ test('buildScoreboard + update：血条百分比与配色档位、阵亡、击�
   assert.deepEqual([width(0), row(0).fill.className], [25, 'low'], '恰好 25% → low');
   t0.hp = 100; hud.update(match, view, state);
   assert.deepEqual([width(0), row(0).fill.className, row(0).hp.textContent], [100, 'ok', '100']);
-  t0.alive = false; t0.kills = 3; match.scores = [1, 1]; hud.update(match, view, state);
-  assert.deepEqual([width(0), row(0).hp.textContent, row(0).kills.textContent, hud.rows[0].classList.contains('dead'), hud.rows[0].classList.contains('lead'), hud.rows[1].classList.contains('lead')], [0, '阵亡', '3', true, true, true], '并列领先都标 lead');
+  t0.alive = false; t0.kills = 3; match.scores = [1, 1]; match.kills = [5, 0]; hud.update(match, view, state);
+  assert.deepEqual([width(0), row(0).hp.textContent, row(0).kills.textContent, hud.rows[0].classList.contains('dead'), hud.rows[0].classList.contains('lead'), hud.rows[1].classList.contains('lead')], [0, '阵亡', '5', true, true, true], '并列领先都标 lead；击杀显示全场累计（match.kills），不是本回合的 t.kills=3');
   match.scores = [0, 0]; hud.update(match, view, state);
   assert.equal(hud.rows[0].classList.contains('lead'), false, '全是 0 分时没有领先者');
-  t1.kills = 2; hud.update(match, view, state);
-  assert.equal(row(1).kills.textContent, '2');
+  t1.kills = 2; match.kills = [5, 7]; hud.update(match, view, state);
+  assert.equal(row(1).kills.textContent, '7', '击杀列 = 全场累计');
+  delete match.kills; hud.update(match, view, state);
+  assert.equal(row(1).kills.textContent, '2', '没有 match.kills（旧调用方）时退回本回合的 t.kills');
   // 没有记分板行时安全跳过；world 为空直接返回
   hud.rows = [];
   assert.doesNotThrow(() => hud.update(match, view, state));

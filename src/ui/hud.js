@@ -355,7 +355,8 @@ export class HUD {
       if (hpEl.textContent !== hpTxt) hpEl.textContent = hpTxt;
       const stratEl = tr.querySelector('[data-f="strat"]');
       if (stratEl.textContent !== tm.strategy.name) stratEl.textContent = tm.strategy.name;
-      const k = String(t.kills), w = String(match.scores[i] ?? 0);
+      // 击杀显示整场比赛的累计（match.kills 跨回合累计，与比赛结束横幅的"N胜/M杀"同口径）；坦克的 t.kills 只是本回合的
+      const k = String(match.kills?.[i] ?? t.kills), w = String(match.scores[i] ?? 0);
       const kEl = tr.querySelector('[data-f="kills"]'), wEl = tr.querySelector('[data-f="wins"]');
       if (kEl.textContent !== k) kEl.textContent = k;
       if (wEl.textContent !== w) wEl.textContent = w;
