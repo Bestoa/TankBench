@@ -1,4 +1,4 @@
-# 坦克大战 · 策略开发规范（Strategy Specification v2）
+# TankBench · 坦克策略基准 —— 策略开发规范（Strategy Specification v2）
 
 > **读者**：要为这个游戏编写策略的人或 AI。**你只需要这一份文档**，不需要也不应该阅读游戏框架代码。
 > 文档里的 TypeScript 声明与 Demo 代码可直接复制运行；所有 API 都有签名、参数、返回值、语义和示例。
@@ -1018,14 +1018,14 @@ export default {
 
 | 方式 | 做法 |
 | --- | --- |
-| 开发包（推荐） | 在 `strategy-kit/<id>.js` 编写 → `node strategy-kit/check.mjs <id> --install`：达到「可用」后自动复制到 `tank-battle/strategies/<id>.js`（官方 Demo/示例也在那里，**不要覆盖它们的文件名**）。`npm start` 启动后刷新页面，下拉框里即出现 |
+| 开发包（推荐） | 在 `strategy-kit/<id>.js` 编写 → `node strategy-kit/check.mjs <id> --install`：达到「可用」后自动复制到 `strategies/<id>.js`（官方 Demo/示例也在那里，**不要覆盖它们的文件名**）。`npm start` 启动后刷新页面，下拉框里即出现 |
 | 页面粘贴 | 左栏「➕ 策略」→ 粘贴代码 → 「加载并保存」；存在浏览器里，可删除 |
 
 文件不合规时，`check.mjs` 会指出具体原因（例如 `id 必须是 1~32 位字母、数字、_ 或 -`、`包含 import`），页面对话框也会显示。
 
 ### 10.2 不开浏览器验证：一条命令
 
-在 `tank-battle/` 目录下：
+在仓库根目录 `TankBench/` 下：
 
 ```bash
 node strategy-kit/check.mjs mybot.js                     # 按 STRATEGY_STANDARD.md 逐级判定（约 6~12 秒）

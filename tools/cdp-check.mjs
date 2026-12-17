@@ -97,7 +97,7 @@ try {
     if (!r.error.startsWith('已加载')) failed++;
     if (!r.options.includes('spec-hunter')) failed++;
     // 清理，避免污染后续手动测试的 localStorage
-    await evalJs(`localStorage.removeItem('tankbattle.customStrategies')`);
+    await evalJs(`localStorage.removeItem('tankbench.customStrategies')`);
   }
 
   // 可选：轮询直到出现交火（UNTIL=hit）或击杀（UNTIL=kill），再截图；超时则照常继续

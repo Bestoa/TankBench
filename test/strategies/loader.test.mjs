@@ -63,7 +63,7 @@ test('loader：浏览器粘贴策略的 localStorage 存取（坏 JSON 当空列
   const orig = globalThis.localStorage;
   globalThis.localStorage = { getItem: (k) => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, String(v)) };
   try {
-    assert.equal(CUSTOM_STORE_KEY, 'tankbattle.customStrategies');
+    assert.equal(CUSTOM_STORE_KEY, 'tankbench.customStrategies');
     assert.deepEqual(loadCustomStrategies(), []);
     const list = [{ id: 'a', name: 'A', code: 'export default {}' }, { id: 'b', name: 'B', code: '' }];
     saveCustomStrategies(list);

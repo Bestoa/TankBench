@@ -60,7 +60,7 @@ function rawRequest(port, rawPath) {
 let srv, manifest;
 test('server：启动后打印访问地址，等待 listen 完成', { timeout: 5000 }, async () => {
   srv = await startServer(await freePort());
-  assert.match(srv.out, new RegExp(`坦克大战已启动: http://127\\.0\\.0\\.1:${new URL(srv.base).port}/`));
+  assert.match(srv.out, new RegExp(`TankBench 已启动: http://127\\.0\\.0\\.1:${new URL(srv.base).port}/`));
 });
 
 test('server：GET /__strategies 返回策略清单 JSON（含三个官方策略，按文件名排序）', { timeout: 5000 }, async () => {

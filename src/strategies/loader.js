@@ -1,7 +1,7 @@
 // 策略加载器：全部策略都来自 strategies/ 文件夹（官方 Demo、示例与用户策略一视同仁），
 // 由 server.mjs 的 /__strategies 接口自动发现；其它静态服务器则退回读取 strategies/manifest.json；
 // 另外支持页面里粘贴的策略（localStorage）。
-export const CUSTOM_STORE_KEY = 'tankbattle.customStrategies';
+export const CUSTOM_STORE_KEY = 'tankbench.customStrategies';
 const ID_RE = /^[a-z0-9][a-z0-9_-]{0,31}$/i;
 
 /** params 的每一项都必须是 JSON 值：函数 / undefined / NaN / 非普通对象都不行 */

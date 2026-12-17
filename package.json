@@ -1,9 +1,9 @@
 {
-  "name": "tank-battle-webgpu",
+  "name": "tankbench",
   "version": "2.0.0",
   "private": true,
   "type": "module",
-  "description": "WebGPU 坦克大战：2~8 方混战、随机地图、策略由外部代码（AI）按规范编写并自动发现",
+  "description": "TankBench · 坦克策略基准：评测 AI 写策略能力的可复现基准——AI 只读 strategy-kit 写策略，headless 打分/训练/定级，WebGPU 渲染对战",
   "scripts": {
     "start": "node server.mjs",
     "test": "npm run test:unit && node tools/headless.mjs",
@@ -11,5 +11,16 @@
     "try": "node tools/try-strategy.mjs",
     "check": "node strategy-kit/check.mjs",
     "new": "node strategy-kit/new.mjs"
-  }
+  },
+  "license": "MIT",
+  "keywords": [
+    "benchmark",
+    "ai-agents",
+    "llm",
+    "tank",
+    "webgpu",
+    "strategy",
+    "headless",
+    "evaluation"
+  ]
 }

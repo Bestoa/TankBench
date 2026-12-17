@@ -68,6 +68,6 @@ async function handle(req, res) {
 }
 
 server.listen(PORT, '127.0.0.1', () => {
-  console.log(`坦克大战已启动: http://127.0.0.1:${PORT}/`);
+  console.log(`TankBench 已启动: http://127.0.0.1:${PORT}/`);
   console.log(`策略文件夹: ${STRATEGY_DIR}（kit 安装的）  ${join(ROOT, 'third-party')}（第三方的；子目录不加载）  放入 .js 文件后刷新页面即可发现`);
 });
