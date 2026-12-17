@@ -42,7 +42,7 @@
 ## 快速开始
 
 ```bash
-git clone <this-repo> tankbench && cd tankbench
+git clone https://github.com/Bestoa/TankBench.git tankbench && cd tankbench
 npm start            # = node server.mjs，零依赖、不装包；打开 http://127.0.0.1:8080/
 npm test             # 单元测试 + headless 自检，约 20 秒
 ```
