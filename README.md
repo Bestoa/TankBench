@@ -84,7 +84,7 @@ node strategy-kit/check.mjs mybot.js --install   # 3. 按标准判定（合规 �
 | 想知道什么 | 命令 |
 | --- | --- |
 | 策略达到什么等级 | `node strategy-kit/check.mjs <文件> [--teams 4] [--level excellent]` |
-| 谁最强（不开浏览器） | `node tools/tournament.mjs`——全部策略两两 1v1 各 100 局 → 前 4 名混战 100 ���，输出排名与每方 K/D；`--games 20` 快速版，`--json` 机器可读 |
+| 谁最强（不开浏览器） | `node tools/tournament.mjs`——全部策略两两 1v1 各 100 局 → 前 4 名混战 100 局，输出排名与每方 K/D；`--games 20` 快速版，`--json` 机器可读 |
 | A 打 B 的胜率 | `node strategy-kit/rank.mjs --duel <A> <B> --games 20` |
 | 几个版本谁强、谁克谁 | `node strategy-kit/rank.mjs --round-robin <A> <B> <C> --games 20` |
 | 针对特定对手训练 | `node strategy-kit/check.mjs <文件> --vs <B>,<C>`（不评级） |
@@ -128,7 +128,7 @@ npm run test:unit                        # 只跑单元测试
 node --test test/engine/world.test.mjs   # 单跑一个文件
 ```
 
-覆盖：引擎规则（运动学、碰撞、炮弹、击杀、超时判定、锁圈、异常处理、确定性）、地图生成（四向镜像、出生点等距、连通��）、传感器、策略 API 全部方法与 NaN 守卫、赛制、渲染层（绘制列表、WGSL 结构契约、Canvas2D 假上下文、HUD 假 DOM）、kit 工具链（参数解析、评估、CLI 子进程）、仓库工具（录制 → 死亡报告、服务器、锦标赛）。
+覆盖：引擎规则（运动学、碰撞、炮弹、击杀、超时判定、锁圈、异常处理、确定性）、地图生成（四向镜像、出生点等距、连通性）、传感器、策略 API 全部方法与 NaN 守卫、赛制、渲染层（绘制列表、WGSL 结构契约、Canvas2D 假上下文、HUD 假 DOM）、kit 工具链（参数解析、评估、CLI 子进程）、仓库工具（录制 → 死亡报告、服务器、锦标赛）。
 
 ## 贡献与许可
 

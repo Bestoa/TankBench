@@ -41,7 +41,7 @@ TankBench 的核心用途是**评测 AI 写策略的能力**，所以策略贡�
 2. 用标准检查定级（两种模式都要）：
    ```bash
    node strategy-kit/check.mjs <你的策略>.js --level excellent              # 1v1
-   node strategy-kit/check.mjs <���的策略>.js --teams 4 --level excellent    # 4 方混战
+   node strategy-kit/check.mjs <你的策略>.js --teams 4 --level excellent    # 4 方混战
    ```
 3. 作为**第三方策略**提交到 `third-party/`：一个策略一个文件，文件名 = id = `<AI 名><版本><型号><产出日期 mmdd>`（如 `glmv5-4_1217`、`gptv6-3astra1217`），显示名同样格式；PR 描述里附上两种模式的分数与种子。不要把第三方策略放进 `strategies/` 或 `strategy-kit/`——那样会进入所有 AI 的训练对手池，破坏评测的公平性。
 4. 工作文件、版本快照、录制日志不要入库，只提交最终的那一个文件。
