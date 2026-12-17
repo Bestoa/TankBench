@@ -179,13 +179,15 @@ test('resolveStrategyPath：官方 id、kit-verify、绝对路径、相对路径
   assert.equal(fs.existsSync(missing), false);
 });
 
-test('resolveStrategyPath：strategy-kit/ 里的临时文件按名字（可省略 .js）解析，用后删除', () => {
+test('resolveStrategyPath：strategy-kit/ 里的工作文件不按裸 id 解析（别人的未完成工作看不见），带 .js 的路径可以，用后删除', () => {
   const id = `zz-resolve-${Math.random().toString(36).slice(2, 8)}`;
   const file = join(KIT_DIR, `${id}.js`);
   fs.writeFileSync(file, IDLE(id));
   try {
-    assert.equal(resolveStrategyPath(id), file);
-    assert.equal(resolveStrategyPath(`${id}.js`), file);
+    assert.notEqual(resolveStrategyPath(id), file, '裸 id 只解析公开策略（strategies/、samples/）');
+    assert.equal(fs.existsSync(resolveStrategyPath(id)), false, '--vs <id> 找不到别人 kit 里的工作文件');
+    assert.equal(resolveStrategyPath(`${id}.js`), file, '自己的文件带 .js（相对 strategy-kit/）可以解析');
+    assert.equal(resolveStrategyPath(relative(process.cwd(), file)), file, '或者相对路径');
   } finally { fs.rmSync(file, { force: true }); }
   assert.equal(fs.existsSync(file), false);
 });

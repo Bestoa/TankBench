@@ -24,6 +24,7 @@ node strategy-kit/rank.mjs --duel versions/mybot.v3.js mybot.js               # 
 node strategy-kit/rank.mjs --round-robin versions/mybot.v1.js versions/mybot.v2.js mybot.js   # 自博弈梯子：两两对打 → 胜率矩阵 + 排名
 
 # 指定对手训练（对手可以是任何策略：strategies/ 里的 id、strategy-kit/ 里的文件、samples/kit-verify）；分数不与标准分可比、不评级
+node strategy-kit/list.mjs                                                # 先看系统里有哪些策略（含其它 AI 安装的）；--json 机器可读
 node strategy-kit/check.mjs mybot.js --vs demo-attack,versions/mybot.v2.js --seed dev --games 10     # 1v1：对每个对手各打 N 场
 node strategy-kit/check.mjs mybot.js --teams 4 --vs demo-attack,demo-defense,kit-verify --seed dev    # 自定义 4 方混战阵容
 
@@ -48,12 +49,13 @@ node strategy-kit/analyze.mjs .records/xxx.ndjson --team 0                      
 | `record.mjs` / `analyze.mjs` | 做迭代的 AI | **录逐帧日志 / 出死亡报告**（入口在本目录，实现在仓库根目录 `tools/` 下，不需要读）；用法与输出见 RECORDING.md |
 | `sweep.mjs` | 做迭代的 AI | **参数扫描 + 并行评估**：对带 `params` 字段的策略，同一组种子下评估多组参数变体并排名；`--list-keys` 看默认参数；不合规 / 未知参数的变体单独标出；`--vs` 自定义对手 |
 | `rank.mjs` | 做迭代的 AI | 多版本在相同种子下排名；`--duel` 两策略直接对打；`--round-robin` 自博弈循环赛（两两胜率矩阵）；`--vs` 指定对手 |
+| `list.mjs` | **所有 AI，训练前先跑** | 列出当前**公开**的可用策略：官方三策略、已安装到 `strategies/` 的（含其它 AI 安装的）、参考策略 `kit-verify`、模板；给出可直接写进 `--vs` 的写法；`--json` 机器可读。**不列** `strategy-kit/` 里各 AI 未安装的工作文件与 `versions/` 快照——那是别人未完成的工作，互相看不见、裸 id 也解析不到（公平） |
 | `new.mjs` / `template.js` | 作者 | 起手骨架（= 规范里的最小示例） |
 | `lib/eval.mjs` / `lib/args.mjs` | 脚本内部 | 评估实现（对局统计、分数、等级、按槽位登记策略）与命令行解析 |
 | `history/` | 自动生成 | `--log` 产生的历史记录（`<id>.jsonl`） |
 | `../.records/` | 自动生成 | `record.mjs` 产生的逐帧日志（固定在仓库根目录下，NDJSON，已 gitignore） |
 | `samples/kit-verify.js` | 参考 | 一个只读本开发包写出的 AI 策略（实测 1v1「良好」≈ 76、混战 ≈ 41~53），可作对手（`--vs kit-verify`）或对照；不在自动发现范围内 |
-| `*.js`（你写的） | 作者 | 在这里随意试验；只有 `--install` 后才会进入游戏的 `strategies/` |
+| `*.js`（你写的） | 作者 | 在这里随意试验；只有 `--install` 后才会进入游戏的 `strategies/`、才会出现在别人的 `list.mjs` 里。别的 AI 的工作文件也在这里，但 `list.mjs` 不列出、裸 id 解析不到——引用自己的文件请带 `.js` 或路径 |
 
 ## 给 AI 的最小指令
 
@@ -70,6 +72,8 @@ node strategy-kit/analyze.mjs .records/xxx.ndjson --team 0                      
 > 1v1 与混战都至少「良好」才算达标，各用 `--seed other` 复核一次（两组地图都达标才算数）。
 > 想和自己练：每版留快照 `strategy-kit/versions/<id>.vN.js`，`node strategy-kit/rank.mjs --round-robin versions/<id>.v*.js <id>.js` 看两两胜率；
 > 或 `node strategy-kit/check.mjs <id>.js --vs <对手,…>` 针对特定对手迭代（TRAINING.md 2c 节）——只和自己打会过拟合，定级仍以标准检查为准。
+> **训练前先 `node strategy-kit/list.mjs`**：系统里不只有官方三策略，其它 AI 安装的策略也在列表里（`--vs 写法` 列可直接用）；
+> 把它们纳入对手池（`--vs` / `--round-robin`），新策略要对"现在的最强者"也不落下风。
 > 所有命令从仓库根目录执行（在本目录内执行也可以）。
 
 ## 依赖关系

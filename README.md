@@ -20,7 +20,7 @@ npm start            # = node server.mjs，零依赖；默认 http://127.0.0.1:8
 ```
 
 打开页面先进入**准备阶段**，不自动开局：场地只画空地面，中央显示「准备就绪」，右侧记分板实时预览当前阵容。在左栏选好阵营数量、每队策略、回合数、地图种子、速度后，点「▶ 开始新一局」（或按 Enter）才开打。默认 2 方为「进攻演示 vs 防守演示」，4 方起轮流分配 Demo 与示例；比赛中切换某队策略立即生效，改阵营数 / 回合数会重开一局。
-所有策略——官方的两个 Demo、最小示例，以及你或 AI 写的策略——都放在 **`strategies/` 文件夹**里。`npm start` 的 Node 服务器会**自动扫描该文件夹**，放入新的 `.js` 后刷新页面即可在下拉框里选到。
+所有策略——官方的两个 Demo、最小示例，以及你或 AI 写的策略——都放在 **`strategies/` 文件夹**里；第三方（其它 AI/人单独训练）的策略放在 **`third-party/`**。`npm start` 的 Node 服务器会**自动扫描这两个文件夹的顶层 `.js`**，放入后刷新页面即可在下拉框里选到。区别只有一个：`strategy-kit/list.mjs` 不列出 `third-party/`，用 kit 训练的 AI 不会把它当成对手。
 （用其它静态服务器如 `python3 -m http.server` 也能打开页面，但只会加载 `strategies/manifest.json` 里列出的官方策略；新策略需手动加进清单，或在页面里"粘贴"。）
 
 浏览器：支持 WebGPU 的 **Chrome / Edge 113+、Safari 18+、Firefox 141+**。页面先用 Canvas2D 渲染准备阶段，WebGPU 在后台初始化（左下角显示进度），就绪后自动切换；失败会显示原因并提供"重试"。
@@ -78,7 +78,11 @@ tank-battle/
 │  ├─ example.js                   最小示例 / 标准测试的基线对手（规范第 9 节）
 │  ├─ strategy-api.d.ts            策略 API 的 TypeScript 类型声明
 │  └─ manifest.json                官方策略清单（仅无自动发现的静态服务器使用）
-├─ server.mjs                      零依赖静态服务器 + 自动扫描 strategies/
+├─ third-party/                     第三方策略，一个策略一个文件（页面自动扫描顶层 *.js，不递归子目录）
+│  └─ dpv4-1flash1214.js            DP 训练出的策略（1v1 94.8、混战 75.0，均为「优秀」）
+│                                   ※ strategy-kit 的 list.mjs 不扫描这里、按 id 也解析不到：只读 kit 的 AI 看不到第三方策略，
+│                                     不会把它们纳入训练对手池（想针对它训练，显式传路径：--vs third-party/dpv4-1flash1214.js）
+├─ server.mjs                      零依赖静态服务器 + 自动扫描 strategies/ 与 third-party/
 ├─ index.html / style.css          页面骨架与样式（HUD 全部是 DOM）
 ├─ src/main.js                     入口：加载策略 → Canvas2D 先跑 → WebGPU 就绪后切换
 ├─ src/engine/                     纯逻辑，不依赖 DOM（可在 Node 中无头运行）
@@ -138,4 +142,5 @@ node --test test/engine/world.test.mjs # 单跑一个文件
 
 - 修改 `api` 能力 → 同步改 `strategy_api.js`、`strategies/strategy-api.d.ts`、规范第 5 节；修改 Demo/示例 → 运行 `node tools/build-spec.mjs` 把代码同步进 `strategy-kit/STRATEGY_SPEC.md`；调整标准 → 同步改 `STRATEGY_STANDARD.md` 与 `check.mjs` 的阈值。
 - 改动引擎、kit 或工具后运行 `npm test`；修 bug 先补一条能复现它的用例。
+- 第三方策略放 `third-party/<id>.js`（工作文件进子目录），不要放进 `strategies/` 或 `strategy-kit/`——那样会被 `list.mjs` 列出、进入所有 AI 的对手池。
 - 参数集中在 `src/engine/config.js`。

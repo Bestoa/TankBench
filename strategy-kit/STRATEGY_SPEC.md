@@ -1031,6 +1031,7 @@ export default {
 node strategy-kit/check.mjs mybot.js                     # 按 STRATEGY_STANDARD.md 逐级判定（约 6~12 秒）
 node strategy-kit/check.mjs mybot.js --quick             # 3 场冒烟，几秒出结果
 node strategy-kit/check.mjs mybot.js --install           # 达到「可用」后顺手复制到 strategies/
+node strategy-kit/list.mjs                              # 系统里有哪些策略可当对手（含其它 AI 安装的）；--vs <写法> 纳入训练
 node strategy-kit/check.mjs mybot.js --vs demo-attack,versions/mybot.v2.js --seed dev --games 10   # 训练：指定对手（任意策略），不评级
 node strategy-kit/rank.mjs --round-robin versions/mybot.v1.js versions/mybot.v2.js mybot.js          # 训练：自博弈梯子（两两对打）
 ```

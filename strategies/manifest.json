@@ -1,5 +1,6 @@
 [
   { "file": "demo-attack.js", "url": "/strategies/demo-attack.js" },
   { "file": "demo-defense.js", "url": "/strategies/demo-defense.js" },
-  { "file": "example.js", "url": "/strategies/example.js" }
+  { "file": "example.js", "url": "/strategies/example.js" },
+  { "file": "dpv4-1flash1214.js", "url": "/third-party/dpv4-1flash1214.js" }
 ]

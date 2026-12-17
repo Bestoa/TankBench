@@ -67,7 +67,7 @@ node check.mjs mybot.js                                          # 定级用：�
 
 ### 2c. 指定对手与自博弈（和自己的版本训练）
 
-对手不再只能是官方三策略。`check.mjs` / `rank.mjs` / `sweep.mjs` 都接受 `--vs <a,b,…>`（`run.mjs` / `record.mjs` 本来就有 `--vs`），对手可以是 `strategies/` 里的 id、`strategy-kit/` 里的文件、`samples/kit-verify` 这样的参考策略，或你自己的历史版本：
+对手不再只能是官方三策略。**先 `node strategy-kit/list.mjs` 看当前有哪些公开策略**（`--json` 机器可读）——官方三策略、其它 AI **已安装**到 `strategies/` 的、参考策略 `kit-verify` 都在，`--vs 写法` 列可以直接复制；各 AI 在 `strategy-kit/` 里还没安装的工作文件与 `versions/` 快照不在列表里、裸 id 也解析不到（公平：谁也针对不了别人未完成的工作）。然后 `check.mjs` / `rank.mjs` / `sweep.mjs` 都接受 `--vs <a,b,…>`（`run.mjs` / `record.mjs` 本来就有 `--vs`），对手可以是 `strategies/` 里的 id、`samples/kit-verify` 这样的参考策略，或**你自己的**文件与历史版本（带 `.js` 或路径）：
 
 ```bash
 node strategy-kit/check.mjs mybot.js --vs demo-attack,versions/mybot.v2.js --seed dev --games 10   # 1v1：对每个对手各打 N 场

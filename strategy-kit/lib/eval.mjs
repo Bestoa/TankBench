@@ -62,10 +62,15 @@ export const T = { l1ex: 0.35, l2ex: 0.55, l2demo: 0.45, l3: 0.6 };
 export const MELEE_LINEUP = ['example', 'demo-attack', 'demo-defense'];
 export const T_MELEE = { l1: 45, l2: 55, l3: 65, timeoutRate: 0.5 };
 
-/** 把参数解析成文件路径：相对当前目录 / strategy-kit/ / strategy-kit/samples/ / strategies/ 里的 id */
+/**
+ * 把参数解析成文件路径。
+ * 裸 id（如 example、kit-verify）只解析**公开**策略：strategies/ 里已安装的、strategy-kit/samples/ 里的参考策略；
+ * strategy-kit/ 里的工作文件是各 AI 未完成的工作，不按 id 解析（别人 list 不到、--vs 也找不到——公平）。
+ * 引用自己的文件请带 .js 或路径（相对当前目录或 strategy-kit/）。
+ */
 export function resolveStrategyPath(arg) {
   if (/^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$/.test(arg)) {
-    const p = [resolve(arg), resolve(KIT_DIR, arg), resolve(KIT_DIR, `${arg}.js`), resolve(KIT_DIR, 'samples', arg), resolve(KIT_DIR, 'samples', `${arg}.js`), resolve(ROOT, 'strategies', arg), resolve(ROOT, 'strategies', `${arg}.js`)]
+    const p = [resolve(ROOT, 'strategies', arg), resolve(ROOT, 'strategies', `${arg}.js`), resolve(KIT_DIR, 'samples', arg), resolve(KIT_DIR, 'samples', `${arg}.js`)]
       .find((x) => existsSync(x));
     if (p) return p;
   }
