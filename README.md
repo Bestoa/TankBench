@@ -54,6 +54,7 @@ node strategy-kit/check.mjs mybot.js --install     # 3. 一条命令：按标准
 - 策略文件**零 `import`**：预判、躲弹、避墙转向、A* 导航、巡逻、掩体、选点等能力全部通过 `api.xxx()` 提供。
 - 编辑器提示：`strategies/strategy-api.d.ts`，在策略文件首行加 `/// <reference path="../strategies/strategy-api.d.ts" />`。
 - 更多玩法（换对手、多方混战、看每场比分）：`node tools/try-strategy.mjs <文件> --vs demo-attack --games 10 --teams 4`。
+- 谁最强（不开浏览器）：`node tools/tournament.mjs`——自动找出全部策略（官方 + 第三方）两两 1v1 各 100 局，取前 4 名跑 100 局混战，打印排名、两两胜率矩阵和每一方的 K/D；`--games 20` 快速版，`--json` 机器可读；默认随机种子（第一行打印，`--seed <值>` 可复现）。
 - 要看**过程**而不只是比分：`node strategy-kit/record.mjs <文件> --vs demo-attack --games 4` 把逐帧真值 + 策略的输入 `obs` / 输出 `cmd` + 全部事件（开火 / 命中 / 撞墙 / 击杀…）录成 NDJSON，再 `node strategy-kit/analyze.mjs .records/xxx.ndjson --team 0` 得到死亡报告（每发命中为什么没躲开 + 改哪里）。入口、文档都在 `strategy-kit/`（[RECORDING.md](strategy-kit/RECORDING.md)），AI 只看 kit 目录即可完成"打分 → 查死因 → 迭代"的全流程。
 
 ## 架构
@@ -108,6 +109,7 @@ tank-battle/
 ├─ src/ui/hud.js                   控制面板、记分板、战报、标签、横幅、策略对话框
 ├─ tools/
 │  ├─ try-strategy.mjs             灵活对战工具（换对手 / 多方 / 看比分）
+│  ├─ tournament.mjs               锦标赛：全部策略两两 1v1 各 N 局 → 前 4 名混战 N 局，输出每方 K/D（并行，约 4.5 分钟）
 │  ├─ lib/strategies.mjs           按 id 或路径加载策略（check / try / diag 共用）
 │  ├─ headless.mjs                 引擎自检（npm test）
 │  ├─ diag.mjs                     逐秒/逐帧诊断某辆坦克
@@ -138,7 +140,7 @@ node --test test/engine/world.test.mjs # 单跑一个文件
 | `strategies/` | 加载器校验与 params、官方策略 / 模板 / 参考策略的合规与冒烟对局、`strategy-api.d.ts` 与规范嵌入代码的同步 |
 | `render/` + `ui/` | 绘制列表、视图计算、WGSL 结构契约（与 renderer 的 uniform 偏移一致）、Canvas2D（假上下文）、HUD（假 DOM） |
 | `kit/` | 参数解析、评估库（分数 / 等级 / 对打 / 循环赛）、check / rank / sweep / run / new 的子进程集成 |
-| `tools/` | 录制 → 死亡报告链路、build-spec 幂等、静态服务器、try-strategy、diag |
+| `tools/` | 录制 → 死亡报告链路、build-spec 幂等、静态服务器、try-strategy、diag、tournament（锦标赛） |
 
 共用的脚本化策略、空竞技场、步进与事件收集工具在 `test/helpers.mjs`。
 
