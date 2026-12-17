@@ -5,5 +5,6 @@
   { "file": "dpv4-1flash1214.js", "url": "/third-party/dpv4-1flash1214.js" },
   { "file": "glmv5-4_1217.js", "url": "/third-party/glmv5-4_1217.js" },
   { "file": "kimiv3-1pro1217.js", "url": "/third-party/kimiv3-1pro1217.js" },
-  { "file": "gptv6-1sol1217.js", "url": "/third-party/gptv6-1sol1217.js" }
+  { "file": "gptv6-1sol1217.js", "url": "/third-party/gptv6-1sol1217.js" },
+  { "file": "gptv6-3astra1217.js", "url": "/third-party/gptv6-3astra1217.js" }
 ]
